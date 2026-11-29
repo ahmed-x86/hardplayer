@@ -1,0 +1,103 @@
+// Seek bar — cinematic, minimal, single-accent.
+// One continuous red line from zero to the current position, with a handle
+// that is always visible (slightly bigger on hover), plus a time tooltip
+// while scrubbing. No disconnected "preview" segments.
+
+export component SeekBar inherits Rectangle {
+    in property <float> value: 0;
+    in property <float> maximum: 0;
+    in property <bool> enabled: true;
+    callback seek-requested(float);
+    pure callback format-time(float) -> string;
+
+    in-out property <float> hover-ratio: 0;
+    out property <bool> active: area.has-hover || area.pressed;
+
+    out property <float> ratio: root.maximum > 0 ? clamp(root.value / root.maximum, 0, 1) : 0;
+    out property <float> target: root.hover-ratio * root.maximum;
+    out property <length> fill-width: root.width * root.ratio;
+    out property <length> track-h: root.active ? 5px : 3px;
+    out property <length> handle-d: root.active ? 14px : 10px;
+
+    property <color> track-idle: #ffffff33;
+    property <color> played: #e50914;
+
+    height: 20px;
+    background: transparent;
+
+    // base track (full width, behind everything)
+    Rectangle {
+        y: (parent.height - root.track-h) / 2;
+        width: 100%;
+        height: root.track-h;
+        border-radius: self.height / 2;
+        background: root.track-idle;
+        animate height { duration: 110ms; easing: ease-out; }
+    }
+
+    // played portion — always anchored at x = 0
+    Rectangle {
+        x: 0px;
+        y: (parent.height - root.track-h) / 2;
+        width: root.fill-width;
+        height: root.track-h;
+        border-radius: self.height / 2;
+        background: root.played;
+        animate height { duration: 110ms; easing: ease-out; }
+    }
+
+    // handle — always visible, grows a little on hover
+    Rectangle {
+        x: root.fill-width - root.handle-d / 2;
+        y: (parent.height - root.handle-d) / 2;
+        width: root.handle-d;
+        height: root.handle-d;
+        border-radius: self.height / 2;
+        background: root.played;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000080;
+        animate width, height, x { duration: 110ms; easing: ease-out; }
+    }
+
+    // hover time chip
+    if root.active && root.maximum > 0 : Rectangle {
+        x: clamp(22px, root.hover-ratio * root.width, root.width - 22px) - 22px;
+        y: -30px;
+        width: 44px;
+        height: 22px;
+        border-radius: 5px;
+        background: #0b0b0dee;
+        border-width: 1px;
+        border-color: #ffffff1f;
+        Text {
+            text: root.format-time(root.target);
+            color: white;
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if !self.has-hover && !self.pressed {
+                root.hover-ratio = root.ratio;
+            }
+        }
+        pointer-event(ev) => {
+            root.hover-ratio = clamp(self.mouse-x / max(1px, self.width), 0, 1);
+            if (ev.kind == PointerEventKind.down
+                || (ev.kind == PointerEventKind.move && self.pressed))
+            {
+                if (root.maximum > 0) {
+                    root.seek-requested(root.target);
+                }
+            }
+        }
+    }
+
+    init => { root.hover-ratio = root.ratio; }
+}

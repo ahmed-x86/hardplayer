@@ -1,0 +1,1845 @@
+// HardPlayer — Rust + Slint front-end.
+// A quiet, single-accent cinema theme: near-black surfaces, one red accent,
+// restrained type, and small vector icons instead of emoji.
+
+import { ListView } from "std-widgets.slint";
+import { SeekBar } from "seekbar.slint";
+
+export global Palette {
+    out property <color> void: #000000;
+    out property <color> crust: #0a0a0c;
+    out property <color> mantle: #121214;
+    out property <color> base: #18181b;
+    out property <color> surface0: #212124;
+    out property <color> surface1: #2b2b2f;
+    out property <color> surface2: #3a3a40;
+    out property <color> line: #2e2e33;
+    out property <color> text: #f2f2f4;
+    out property <color> subtext: #a6a6ad;
+    out property <color> faint: #6e6e76;
+    out property <color> accent: #e50914;
+    out property <color> accent-hover: #ff1f2d;
+    out property <color> accent-dim: #4a0d11;
+}
+
+global Metrics {
+    out property <length> logo-x: 20px;
+    out property <length> logo-w: 128px;
+    out property <length> gap: 6px;
+    out property <length> pill-h-w: 118px;
+    out property <length> pill-y-w: 106px;
+    out property <length> pill-c-w: 122px;
+    out property <length> hw-x: logo-x + logo-w + 12px;
+    out property <length> yt-x: hw-x + pill-h-w + gap;
+    out property <length> cv-x: yt-x + pill-y-w + gap;
+}
+
+export struct Track {
+    index: int,
+    title: string,
+    detail: string,
+    url: string,
+    is-url: bool,
+}
+
+export struct MenuEntry {
+    label: string,
+    value: string,
+    checked: bool,
+}
+
+export struct SearchEntry {
+    title: string,
+    detail: string,
+    url: string,
+}
+
+export global App {
+    in-out property <bool> has-media: false;
+    in-out property <bool> playing: false;
+    in-out property <bool> paused: false;
+    in-out property <float> position: 0;
+    in-out property <float> duration: 0;
+    in-out property <string> time-label: "--:-- / --:--";
+    in-out property <string> title: "HardPlayer";
+    in-out property <string> detail: "";
+    in-out property <string> status-line: "Ready";
+    in-out property <string> loop-mode: "None";
+    in-out property <string> hwdec: "no";
+    in-out property <string> extension: "mp4";
+    in-out property <string> quality: "best";
+    in-out property <bool> playlist-open: false;
+    in-out property <bool> subtitles-on: false;
+    in-out property <bool> show-remaining: false;
+    in-out property <int> current-track: -1;
+    in-out property <image> frame;
+    in-out property <[Track]> tracks;
+    in-out property <[MenuEntry]> hw-options;
+    in-out property <[MenuEntry]> quality-options;
+    in-out property <[MenuEntry]> subtitle-tracks;
+    in-out property <string> subtitles-status: "";
+
+    // dialog state
+    in-out property <string> dialog: "";
+    in-out property <string> dialog-title: "";
+    in-out property <string> dialog-message: "";
+    in-out property <string> dialog-value: "";
+    in-out property <string> info-text: "";
+    in-out property <string> resume-time: "";
+    in-out property <float> progress: 0;
+    in-out property <string> progress-text: "";
+    in-out property <bool> busy: false;
+    in-out property <bool> can-cancel: false;
+    in-out property <string> toast: "";
+    in-out property <[SearchEntry]> search-results;
+    in-out property <float> volume: 100;
+}
+
+export global Download {
+    in-out property <string> url: "";
+    in-out property <string> quality: "best";
+    in-out property <bool> subs: false;
+    in-out property <bool> thumb: false;
+    in-out property <bool> chapters: false;
+    in-out property <bool> metadata: false;
+    in-out property <string> status: "";
+    in-out property <float> progress: 0;
+}
+
+export global Convert {
+    in-out property <string> mode: "To MP4";
+    in-out property <string> input: "";
+    in-out property <string> status: "";
+    in-out property <float> progress: 0;
+}
+
+export global Logic {
+    callback toggle-play();
+    callback stop();
+    callback next();
+    callback previous();
+    callback seek(float);
+    callback volume(float);
+    pure callback format-time(float) -> string;
+    callback toggle-repeat();
+    callback toggle-subtitles();
+    callback toggle-playlist();
+    callback toggle-time-display();
+    callback open-file();
+    callback open-url(string);
+    callback search(string);
+    callback track-selected(int);
+    callback subtitle-selected(string);
+    callback set-hwdec(string);
+    callback reset-hwdec();
+    callback set-extension(string);
+    callback set-download-dir();
+    callback reset-download-dir();
+    callback open-dialog(string);
+    callback close-dialog();
+    callback dialog-confirm(string, string);
+    callback start-download();
+    callback cancel-task();
+    callback choose-convert-input();
+    callback start-convert(string);
+    callback key-action(string, bool, bool);
+    callback open-info();
+    callback open-subtitle-menu();
+    callback video-size-changed(length, length);
+    callback startup-submit(string);
+    callback copy-to-clipboard(string);
+    callback search-result-selected(int);
+}
+
+// ---------------------------------------------------------------------
+// Small vector icon set. Flat, stroke-based, single-color — no emoji.
+// ---------------------------------------------------------------------
+component Icon inherits Rectangle {
+    in property <string> name: "";
+    in property <color> ink: Palette.text;
+    in property <length> size: 18px;
+    width: root.size;
+    height: root.size;
+    background: transparent;
+
+    if root.name == "play": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.ink;
+        commands: "M7 4 L7 20 L19 12 Z";
+    }
+    if root.name == "pause": Rectangle {
+        Rectangle { x: parent.width * 0.26; width: 18%; height: 100%; background: root.ink; border-radius: 1px; }
+        Rectangle { x: parent.width * 0.56; width: 18%; height: 100%; background: root.ink; border-radius: 1px; }
+    }
+    if root.name == "next": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.ink;
+        commands: "M5 5 L5 19 L14.5 12 Z M16.5 5 L19.5 5 L19.5 19 L16.5 19 Z";
+    }
+    if root.name == "previous": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.ink;
+        commands: "M19 5 L19 19 L9.5 12 Z M7.5 5 L4.5 5 L4.5 19 L7.5 19 Z";
+    }
+    if root.name == "volume" || root.name == "volume-mute": Rectangle {
+        Path {
+            x: 0px;
+            width: 100%;
+            height: 100%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: root.ink;
+            commands: "M3 9 L7.2 9 L12.5 4.3 L12.5 19.7 L7.2 15 L3 15 Z";
+        }
+        if root.name == "volume": Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: transparent;
+            stroke: root.ink;
+            stroke-width: 1.7px;
+            commands: "M15.3 8.2 L18.6 12 L15.3 15.8 M18.3 5.3 L22.6 12 L18.3 18.7";
+        }
+        if root.name == "volume-mute": Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: transparent;
+            stroke: root.ink;
+            stroke-width: 1.8px;
+            commands: "M15.5 8 L21.5 16 M21.5 8 L15.5 16";
+        }
+    }
+    if root.name == "fullscreen": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.8px;
+        commands: "M4 9.5 L4 4 L9.5 4 M14.5 4 L20 4 L20 9.5 M20 14.5 L20 20 L14.5 20 M9.5 20 L4 20 L4 14.5";
+    }
+    if root.name == "fullscreen-exit": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.8px;
+        commands: "M9 4 L9 9 L4 9 M15 4 L15 9 L20 9 M20 15 L15 15 L15 20 M9 20 L9 15 L4 15";
+    }
+    if root.name == "close": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.9px;
+        commands: "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
+    }
+    if root.name == "check": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 2.2px;
+        commands: "M4 12.5 L9.3 18 L20 6";
+    }
+    if root.name == "chevron-down": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 2px;
+        commands: "M6 9 L12 15.5 L18 9";
+    }
+    if root.name == "chevron-right": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 2px;
+        commands: "M9 6 L15.5 12 L9 18";
+    }
+    if root.name == "repeat": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.7px;
+        commands: "M4.5 8 L17 8 M17 8 L13.8 5 M17 8 L13.8 11 M19.5 16 L7 16 M7 16 L10.2 19 M7 16 L10.2 13 M4.5 8 L4.5 16 M19.5 8 L19.5 16";
+    }
+    if root.name == "search": Rectangle {
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 64%;
+            height: 64%;
+            border-radius: self.width / 2;
+            border-width: 1.8px;
+            border-color: root.ink;
+            background: transparent;
+        }
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: transparent;
+            stroke: root.ink;
+            stroke-width: 2.4px;
+            commands: "M15.5 15.5 L21.5 21.5";
+        }
+    }
+    if root.name == "settings": Rectangle {
+        Rectangle { x: 0px; y: parent.height * 0.18; width: 100%; height: 9%; background: Palette.surface2; border-radius: 2px; }
+        Rectangle { x: parent.width * 0.60; y: parent.height * 0.11; width: 22%; height: 22%; border-radius: self.width / 2; background: root.ink; }
+        Rectangle { x: 0px; y: parent.height * 0.46; width: 100%; height: 9%; background: Palette.surface2; border-radius: 2px; }
+        Rectangle { x: parent.width * 0.20; y: parent.height * 0.39; width: 22%; height: 22%; border-radius: self.width / 2; background: root.ink; }
+        Rectangle { x: 0px; y: parent.height * 0.74; width: 100%; height: 9%; background: Palette.surface2; border-radius: 2px; }
+        Rectangle { x: parent.width * 0.45; y: parent.height * 0.67; width: 22%; height: 22%; border-radius: self.width / 2; background: root.ink; }
+    }
+    if root.name == "subtitles": Rectangle {
+        y: parent.height * 0.18;
+        width: 100%;
+        height: 64%;
+        border-radius: 3px;
+        border-width: 1.5px;
+        border-color: root.ink;
+        background: transparent;
+        Text {
+            text: "CC";
+            color: root.ink;
+            font-size: root.size * 0.34;
+            font-weight: 800;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    if root.name == "playlist": Rectangle {
+        Rectangle { y: parent.height * 0.10; width: 100%; height: 16%; background: root.ink; border-radius: 1px; }
+        Rectangle { y: parent.height * 0.42; width: 78%; height: 16%; background: root.ink; border-radius: 1px; }
+        Rectangle { y: parent.height * 0.74; width: 92%; height: 16%; background: root.ink; border-radius: 1px; }
+    }
+    if root.name == "info": Rectangle {
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            border-radius: self.width / 2;
+            border-width: 1.6px;
+            border-color: root.ink;
+            background: transparent;
+        }
+        Rectangle { x: parent.width * 0.44; y: parent.height * 0.22; width: 12%; height: 12%; border-radius: self.width / 2; background: root.ink; }
+        Rectangle { x: parent.width * 0.44; y: parent.height * 0.42; width: 12%; height: 36%; background: root.ink; border-radius: 1px; }
+    }
+    if root.name == "folder": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.ink;
+        commands: "M3 6 L10.5 6 L12.5 8 L21 8 L21 18 L3 18 Z";
+    }
+    if root.name == "link": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.8px;
+        commands: "M9 15 L15 9 M8 16.5 L5.5 16.5 L5.5 7.5 L13.5 7.5 L13.5 9.8 M15.5 7.5 L18.5 7.5 L18.5 16.5 L10.5 16.5 L10.5 14.2";
+    }
+    if root.name == "download": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.8px;
+        commands: "M12 3.5 L12 14.5 M7 10 L12 15 L17 10 M5 19 L19 19";
+    }
+    if root.name == "shuffle": Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.7px;
+        commands: "M4 6 L8 6 L18 18 L20.5 18 M20.5 6 L15.5 6 L13 9 M20.5 18 L17.5 18 L15.5 15.5 M18 7.5 L20.5 6 L18 4.5 M18 19.5 L20.5 18 L18 16.5 M4 18 L8 18 L10 15.5";
+    }
+}
+
+// ---------------------------------------------------------------------
+// Buttons & rows
+// ---------------------------------------------------------------------
+component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <length> dim: 36px;
+    in property <length> icon-size: 18px;
+    callback clicked();
+
+    width: root.dim;
+    height: root.dim;
+    border-radius: self.width / 2;
+    background: touch.pressed ? Palette.surface2 : (touch.has-hover ? Palette.surface1 : transparent);
+    opacity: root.enabled ? 1 : 0.35;
+    animate background { duration: 100ms; }
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        size: root.icon-size;
+        ink: root.active ? Palette.accent : Palette.text;
+    }
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+component NavPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 16px;
+    background: root.selected ? Palette.surface1 : (touch.has-hover ? #ffffff14 : transparent);
+    animate background { duration: 100ms; }
+
+    Text {
+        text: root.label;
+        color: root.selected ? Palette.text : Palette.subtext;
+        font-size: 12.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <length> pad: 22px;
+    callback clicked();
+
+    height: 40px;
+    width: text.preferred-width + root.pad * 2;
+    border-radius: 8px;
+    background: touch.pressed ? #c20812 : (touch.has-hover ? Palette.accent-hover : Palette.accent);
+    animate background { duration: 100ms; }
+
+    text := Text {
+        text: root.label;
+        color: white;
+        font-size: 13.5px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component GhostButton inherits Rectangle {
+    in property <string> label;
+    in property <length> pad: 18px;
+    callback clicked();
+
+    height: 40px;
+    width: text.preferred-width + root.pad * 2;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.surface1 : Palette.surface0;
+    border-width: 1px;
+    border-color: Palette.line;
+    animate background { duration: 100ms; }
+
+    text := Text {
+        text: root.label;
+        color: Palette.text;
+        font-size: 13.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> checked: false;
+    callback activated(string);
+    callback entered();
+
+    height: 36px;
+    border-radius: 7px;
+    background: touch.has-hover ? Palette.surface1 : transparent;
+    animate background { duration: 90ms; }
+
+    Text {
+        x: 12px;
+        text: root.label;
+        color: root.checked ? Palette.text : Palette.subtext;
+        font-weight: root.checked ? 700 : 400;
+        font-size: 13px;
+        vertical-alignment: center;
+        width: parent.width - 40px;
+        overflow: elide;
+    }
+    if root.checked: Icon {
+        x: parent.width - 28px;
+        y: (parent.height - self.height) / 2;
+        name: "check";
+        size: 15px;
+        ink: Palette.accent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activated(root.value); }
+        changed has-hover => {
+            if (self.has-hover) { root.entered(); }
+        }
+    }
+}
+
+// A row that opens a flyout submenu to the right (hover-activated, like a
+// native app menu) instead of acting directly.
+component FlyoutRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback entered();
+
+    height: 36px;
+    border-radius: 7px;
+    background: (root.active || touch.has-hover) ? Palette.surface1 : transparent;
+    animate background { duration: 90ms; }
+
+    Text {
+        x: 12px;
+        text: root.label;
+        color: root.active ? Palette.text : Palette.subtext;
+        font-weight: root.active ? 700 : 400;
+        font-size: 13px;
+        vertical-alignment: center;
+        width: parent.width - 40px;
+        overflow: elide;
+    }
+    Icon {
+        x: parent.width - 26px;
+        y: (parent.height - self.height) / 2;
+        name: "chevron-right";
+        size: 13px;
+        ink: Palette.faint;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if (self.has-hover) { root.entered(); }
+        }
+    }
+}
+
+component MenuSeparator inherits Rectangle {
+    height: 1px;
+    background: Palette.line;
+}
+
+component MenuLabel inherits Text {
+    height: 30px;
+    color: Palette.faint;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    vertical-alignment: center;
+}
+
+component ProgressBar inherits Rectangle {
+    in property <float> value: 0;
+    height: 6px;
+    border-radius: 3px;
+    background: Palette.surface0;
+
+    Rectangle {
+        width: max(0px, min(parent.width, parent.width * clamp(0, root.value, 1)));
+        height: 100%;
+        border-radius: 3px;
+        background: Palette.accent;
+        animate width { duration: 150ms; }
+    }
+}
+
+component CheckRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    callback toggled();
+
+    height: 32px;
+    border-radius: 6px;
+    background: ta.has-hover ? Palette.surface1 : transparent;
+
+    Rectangle {
+        x: 2px;
+        y: (parent.height - 17px) / 2;
+        width: 17px;
+        height: 17px;
+        border-radius: 4px;
+        border-width: 1.4px;
+        border-color: root.checked ? Palette.accent : Palette.surface2;
+        background: root.checked ? Palette.accent : transparent;
+
+        if root.checked: Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            name: "check";
+            size: 11px;
+            ink: white;
+        }
+    }
+    Text {
+        x: 26px;
+        text: root.label;
+        color: Palette.text;
+        font-size: 12.5px;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+component DialogShell inherits Rectangle {
+    in property <string> heading;
+    in property <length> panel-height: 380px;
+    in-out property <bool> closable: true;
+    callback close();
+
+    width: 560px;
+    height: root.panel-height;
+    border-radius: 14px;
+    background: Palette.mantle;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 40px;
+    drop-shadow-color: #00000090;
+    drop-shadow-offset-y: 14px;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            Text {
+                text: root.heading;
+                color: Palette.text;
+                font-size: 19px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconBtn {
+                icon: "close";
+                icon-size: 15px;
+                dim: 32px;
+                enabled: root.closable;
+                clicked => { root.close(); }
+            }
+        }
+        Rectangle { height: 1px; background: Palette.line; }
+        @children
+    }
+}
+
+component Dropdown inherits Rectangle {
+    width: 272px;
+    height: inner.preferred-height + 12px;
+    background: Palette.mantle;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 26px;
+    drop-shadow-color: #000000a0;
+    drop-shadow-offset-y: 6px;
+
+    inner := VerticalLayout {
+        padding: 6px;
+        spacing: 1px;
+        @children
+    }
+}
+
+// ---------------------------------------------------------------------
+// Top bar — wordmark, section pills, playlist toggle.
+// ---------------------------------------------------------------------
+component TopBar inherits Rectangle {
+    in-out property <string> menu;
+    in property <bool> full-screen: false;
+    callback toggle-playlist();
+
+    height: 50px;
+    background: root.full-screen
+        ? @linear-gradient(180deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0))
+        : Palette.crust;
+    border-width: root.full-screen ? 0 : 1px;
+    border-color: Palette.line;
+
+    Text {
+        x: Metrics.logo-x;
+        width: Metrics.logo-w;
+        height: 100%;
+        text: "HARDPLAYER";
+        color: Palette.text;
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 1.4px;
+        vertical-alignment: center;
+    }
+
+    hw-btn := NavPill {
+        x: Metrics.hw-x;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.pill-h-w;
+        label: "Hardware";
+        selected: root.menu == "hardware";
+        clicked => { root.menu = root.menu == "hardware" ? "" : "hardware"; }
+    }
+    yt-btn := NavPill {
+        x: Metrics.yt-x;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.pill-y-w;
+        label: "YouTube";
+        selected: root.menu == "youtube";
+        clicked => { root.menu = root.menu == "youtube" ? "" : "youtube"; }
+    }
+    cv-btn := NavPill {
+        x: Metrics.cv-x;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.pill-c-w;
+        label: "Converter";
+        selected: root.menu == "convert";
+        clicked => { root.menu = root.menu == "convert" ? "" : "convert"; }
+    }
+
+    Rectangle {
+        x: parent.width - 118px;
+        y: (parent.height - 32px) / 2;
+        width: 112px;
+        height: 32px;
+        border-radius: 16px;
+        background: App.playlist-open ? Palette.surface1 : (pl-touch.has-hover ? #ffffff14 : transparent);
+        animate background { duration: 100ms; }
+
+        Icon {
+            x: 12px;
+            y: (parent.height - self.height) / 2;
+            name: "playlist";
+            size: 14px;
+            ink: App.playlist-open ? Palette.text : Palette.subtext;
+        }
+        Text {
+            x: 32px;
+            text: "Playlist";
+            color: App.playlist-open ? Palette.text : Palette.subtext;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            height: 100%;
+        }
+        pl-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggle-playlist(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Volume: mute icon + slim slider, matches the seek bar's language.
+// ---------------------------------------------------------------------
+component VolumeControl inherits Rectangle {
+    callback changed(float);
+
+    width: 128px;
+    height: 32px;
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: mute-touch.has-hover ? #ffffff1a : transparent;
+        animate background { duration: 100ms; }
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            name: App.volume <= 0 ? "volume-mute" : "volume";
+            size: 16px;
+            ink: white;
+        }
+        mute-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.changed(App.volume > 0 ? 0 : 100);
+            }
+        }
+    }
+
+    out property <bool> active: slider-area.has-hover || slider-area.pressed;
+    out property <length> bar-h: root.active ? 5px : 3px;
+    out property <length> knob-d: root.active ? 11px : 0px;
+
+    Rectangle {
+        x: 36px;
+        width: parent.width - 36px;
+        y: (parent.height - root.bar-h) / 2;
+        height: root.bar-h;
+        border-radius: self.height / 2;
+        background: #ffffff38;
+        animate height { duration: 110ms; }
+    }
+    Rectangle {
+        x: 36px;
+        width: (parent.width - 36px) * clamp(App.volume / 100, 0, 1);
+        y: (parent.height - root.bar-h) / 2;
+        height: root.bar-h;
+        border-radius: self.height / 2;
+        background: white;
+        animate height { duration: 110ms; }
+    }
+    Rectangle {
+        x: 36px + (parent.width - 36px) * clamp(App.volume / 100, 0, 1) - root.knob-d / 2;
+        y: (parent.height - root.knob-d) / 2;
+        width: root.knob-d;
+        height: root.knob-d;
+        border-radius: self.height / 2;
+        background: white;
+        animate width, height { duration: 110ms; }
+    }
+    slider-area := TouchArea {
+        x: 30px;
+        width: parent.width - 30px;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                root.changed(clamp((self.mouse-x - 6px) / max(1px, self.width - 6px), 0, 1) * 100);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Bottom transport bar — seek bar on top, controls below, scrim behind.
+// ---------------------------------------------------------------------
+component BottomBar inherits Rectangle {
+    callback toggle-play();
+    callback seek(float);
+    callback volume(float);
+    callback open-settings();
+    callback toggle-fullscreen();
+    callback open-subtitles();
+
+    height: 86px;
+    background: @linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.9));
+
+    SeekBar {
+        x: 20px;
+        y: 10px;
+        width: parent.width - 40px;
+        height: 20px;
+        value: App.position;
+        maximum: App.duration;
+        enabled: App.has-media;
+        format-time(t) => { Logic.format-time(t); }
+        seek-requested(v) => { root.seek(v); }
+    }
+
+    // left cluster: play, next/prev, volume, time
+    Rectangle {
+        x: 16px;
+        y: 40px;
+        height: 36px;
+        width: left-row.preferred-width;
+        left-row := HorizontalLayout {
+            spacing: 2px;
+            IconBtn {
+                icon: "previous";
+                icon-size: 15px;
+                enabled: App.has-media;
+                clicked => { Logic.previous(); }
+            }
+            IconBtn {
+                icon: App.playing && !App.paused ? "pause" : "play";
+                icon-size: 17px;
+                dim: 40px;
+                enabled: App.has-media;
+                clicked => { root.toggle-play(); }
+            }
+            IconBtn {
+                icon: "next";
+                icon-size: 15px;
+                enabled: App.has-media;
+                clicked => { Logic.next(); }
+            }
+            Rectangle { width: 6px; }
+            VolumeControl {
+                changed(v) => { App.volume = v; root.volume(v); }
+            }
+            Rectangle { width: 6px; }
+            time-touch := TouchArea {
+                width: time-text.preferred-width + 4px;
+                mouse-cursor: pointer;
+                clicked => { Logic.toggle-time-display(); }
+                time-text := Text {
+                    width: 100%;
+                    height: 100%;
+                    text: App.time-label;
+                    color: time-touch.has-hover ? white : #ffffffcc;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    font-family: "monospace";
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // right cluster: subtitles, repeat, playlist, settings, fullscreen
+    Rectangle {
+        x: parent.width - right-row.preferred-width - 16px;
+        y: 40px;
+        height: 36px;
+        width: right-row.preferred-width;
+        right-row := HorizontalLayout {
+            spacing: 2px;
+            subs-btn := IconBtn {
+                icon: "subtitles";
+                icon-size: 16px;
+                active: App.subtitles-on;
+                clicked => {
+                    Logic.open-subtitle-menu();
+                    root.open-subtitles();
+                }
+            }
+            IconBtn {
+                icon: "repeat";
+                icon-size: 15px;
+                active: App.loop-mode != "None";
+                clicked => { Logic.toggle-repeat(); }
+                Text {
+                    visible: App.loop-mode == "Track";
+                    x: parent.width - 11px;
+                    y: parent.height - 13px;
+                    text: "1";
+                    color: Palette.accent;
+                    font-size: 9px;
+                    font-weight: 800;
+                }
+            }
+            IconBtn {
+                icon: "playlist";
+                icon-size: 15px;
+                active: App.playlist-open;
+                clicked => { Logic.toggle-playlist(); }
+            }
+            IconBtn {
+                icon: "settings";
+                icon-size: 16px;
+                clicked => { root.open-settings(); }
+            }
+            IconBtn {
+                icon: "fullscreen";
+                icon-size: 15px;
+                clicked => { root.toggle-fullscreen(); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Landing — shown before anything is loaded.
+// ---------------------------------------------------------------------
+component Landing inherits Rectangle {
+    in-out property <string> input;
+    callback browse();
+    callback submit(string);
+
+    background: @linear-gradient(160deg, #1a0608 0%, #0a0a0c 55%);
+
+    Rectangle {
+        width: 580px;
+        height: 380px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: transparent;
+
+        VerticalLayout {
+            spacing: 14px;
+            alignment: center;
+
+            Text {
+                text: "HARDPLAYER";
+                color: Palette.text;
+                font-size: 40px;
+                font-weight: 800;
+                letter-spacing: 3px;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Local files, YouTube, and everything between — one quiet player.";
+                color: Palette.subtext;
+                font-size: 13px;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 10px; }
+            Rectangle {
+                height: 48px;
+                border-radius: 10px;
+                background: Palette.surface0;
+                border-width: 1px;
+                border-color: field.has-focus ? Palette.accent : Palette.line;
+                animate border-color { duration: 120ms; }
+
+                Icon {
+                    x: 16px;
+                    y: (parent.height - self.height) / 2;
+                    name: "search";
+                    size: 15px;
+                    ink: Palette.faint;
+                }
+                field := TextInput {
+                    x: 42px;
+                    width: parent.width - 42px - 112px;
+                    height: 100%;
+                    text: root.input;
+                    color: Palette.text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    edited => { root.input = field.text; }
+                    accepted => { root.submit(root.input); }
+                }
+                PrimaryButton {
+                    x: parent.width - self.width - 6px;
+                    y: (parent.height - self.height) / 2;
+                    label: "Play";
+                    pad: 18px;
+                    clicked => { root.submit(root.input); }
+                }
+            }
+            Rectangle { height: 2px; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: center;
+                Rectangle {
+                    height: 42px;
+                    width: 210px;
+                    border-radius: 9px;
+                    background: browse-touch.has-hover ? Palette.surface1 : Palette.surface0;
+                    border-width: 1px;
+                    border-color: Palette.line;
+                    animate background { duration: 100ms; }
+                    Icon {
+                        x: (parent.width - label.preferred-width) / 2 - 22px;
+                        y: (parent.height - self.height) / 2;
+                        name: "folder";
+                        size: 15px;
+                        ink: Palette.text;
+                    }
+                    label := Text {
+                        x: (parent.width - self.preferred-width) / 2 + 10px;
+                        text: "Browse Local Video";
+                        color: Palette.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        height: 100%;
+                    }
+                    browse-touch := TouchArea { mouse-cursor: pointer; clicked => { root.browse(); } }
+                }
+            }
+            Rectangle { height: 6px; }
+            Text {
+                text: "Space play/pause  ·  ←/→ seek  ·  C subtitles  ·  F playlist  ·  I info";
+                color: Palette.faint;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Floating subtitle picker, anchored near the subtitles button.
+// ---------------------------------------------------------------------
+component SubtitleMenu inherits Rectangle {
+    callback select(string);
+
+    width: 272px;
+    height: inner.preferred-height + 12px;
+    background: Palette.mantle;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 26px;
+    drop-shadow-color: #000000a0;
+    drop-shadow-offset-y: 6px;
+
+    inner := VerticalLayout {
+        padding: 6px;
+        spacing: 1px;
+
+        MenuLabel { text: "SUBTITLES"; }
+        MenuRow {
+            label: App.subtitles-status == "" ? "Off" : App.subtitles-status;
+            value: "off";
+            checked: !App.subtitles-on;
+            activated(v) => { root.select(v); }
+        }
+        for tr in App.subtitle-tracks: MenuRow {
+            label: tr.label;
+            value: tr.value;
+            checked: tr.checked;
+            activated(v) => { root.select(v); }
+        }
+        if App.subtitle-tracks.length == 0: Text {
+            text: "No extra tracks found";
+            color: Palette.faint;
+            font-size: 11px;
+            horizontal-alignment: center;
+            height: 30px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Playlist sidebar.
+// ---------------------------------------------------------------------
+component PlaylistPanel inherits Rectangle {
+    width: 320px;
+    background: #121214f5;
+    border-width: 1px;
+    border-color: Palette.line;
+    clip: true;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            height: 24px;
+            Text {
+                text: "Playlist";
+                color: Palette.text;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: "\{App.tracks.length}";
+                color: Palette.faint;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 1px; background: Palette.line; }
+
+        ListView {
+            vertical-stretch: 1;
+            for tr in App.tracks: Rectangle {
+                height: 56px;
+                border-radius: 8px;
+                background: tr.index == App.current-track
+                    ? Palette.surface1
+                    : (row-touch.has-hover ? Palette.surface0 : transparent);
+                animate background { duration: 90ms; }
+
+                if tr.index == App.current-track: Rectangle {
+                    x: 0px;
+                    width: 3px;
+                    height: 60%;
+                    y: parent.height * 0.20;
+                    border-radius: 2px;
+                    background: Palette.accent;
+                }
+                Text {
+                    x: 16px;
+                    y: 8px;
+                    width: parent.width - 28px;
+                    text: tr.title;
+                    color: tr.index == App.current-track ? Palette.text : Palette.subtext;
+                    font-weight: tr.index == App.current-track ? 700 : 500;
+                    font-size: 12.5px;
+                    overflow: elide;
+                }
+                Text {
+                    x: 16px;
+                    y: 29px;
+                    width: parent.width - 28px;
+                    text: tr.detail;
+                    color: Palette.faint;
+                    font-size: 10.5px;
+                    overflow: elide;
+                }
+                row-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Logic.track-selected(tr.index); }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// Main window.
+// ---------------------------------------------------------------------
+export component MainWindow inherits Window {
+    title: App.has-media && App.title != "" ? "\{App.title} — HardPlayer" : "HardPlayer";
+    preferred-width: 1140px;
+    preferred-height: 700px;
+    min-width: 680px;
+    min-height: 440px;
+    background: Palette.void;
+
+    in-out property <string> menu: "";
+    in-out property <string> menu-sub: "";
+
+    // auto-hide of cursor + transport bar while playing and idle
+    in-out property <int> idle-ticks: 0;
+    in-out property <length> last-y: 0px;
+    out property <bool> hide-ui: App.has-media && App.playing && !App.paused
+        && root.idle-ticks >= 3 && root.menu == "" && !root.subtitle-menu-open
+        && App.dialog == "";
+    property <float> bar-opacity: root.hide-ui ? 0 : 1;
+    animate bar-opacity { duration: 220ms; easing: ease-out; }
+
+    Timer {
+        interval: 1s;
+        running: App.has-media;
+        triggered => {
+            if (root.last-y > content.height - 140px) {
+                root.idle-ticks = 0;
+            } else if (root.idle-ticks < 10) {
+                root.idle-ticks += 1;
+            }
+        }
+    }
+    changed menu => { root.menu-sub = ""; }
+    in-out property <string> landing-input: "";
+    in-out property <bool> subtitle-menu-open: false;
+
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(ev) => {
+            root.idle-ticks = 0;
+            if (ev.modifiers.control || ev.modifiers.meta) {
+                return reject;
+            }
+            if (ev.text == Key.Space) {
+                Logic.toggle-play();
+                return accept;
+            }
+            if (ev.text == Key.LeftArrow) {
+                Logic.key-action("seek-back", ev.modifiers.shift, false);
+                return accept;
+            }
+            if (ev.text == Key.RightArrow) {
+                Logic.key-action("seek-forward", ev.modifiers.shift, false);
+                return accept;
+            }
+            if (ev.text == Key.UpArrow) {
+                let v = clamp(App.volume + 5, 0, 100);
+                App.volume = v;
+                Logic.volume(v);
+                return accept;
+            }
+            if (ev.text == Key.DownArrow) {
+                let v = clamp(App.volume - 5, 0, 100);
+                App.volume = v;
+                Logic.volume(v);
+                return accept;
+            }
+            if (ev.text == "m" || ev.text == "M") {
+                let v = App.volume > 0 ? 0 : 100;
+                App.volume = v;
+                Logic.volume(v);
+                return accept;
+            }
+            if (ev.text == "c" || ev.text == "C") {
+                Logic.toggle-subtitles();
+                return accept;
+            }
+            if (ev.text == "i" || ev.text == "I") {
+                Logic.open-info();
+                return accept;
+            }
+            if (ev.text == "p" || ev.text == "P") {
+                Logic.stop();
+                return accept;
+            }
+            if (ev.text == "f" || ev.text == "F") {
+                Logic.toggle-playlist();
+                return accept;
+            }
+            if (ev.text == "n" || ev.text == "N") {
+                Logic.next();
+                return accept;
+            }
+            if (ev.text == Key.F11) {
+                root.full-screen = !root.full-screen;
+                return accept;
+            }
+            return reject;
+        }
+
+        content := Rectangle {
+                width: 100%;
+                height: 100%;
+                background: Palette.void;
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: App.frame;
+                    image-fit: fill;
+                }
+                TouchArea {
+                    enabled: App.has-media;
+                    mouse-cursor: root.hide-ui ? MouseCursor.none : MouseCursor.default;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.move || ev.kind == PointerEventKind.down) {
+                            root.idle-ticks = 0;
+                            root.last-y = self.mouse-y;
+                        }
+                    }
+                    double-clicked => { root.full-screen = !root.full-screen; }
+                }
+                changed width => { Logic.video-size-changed(self.width, self.height); }
+                changed height => { Logic.video-size-changed(self.width, self.height); }
+
+                if !root.full-screen: TopBar {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    menu <=> root.menu;
+                    full-screen: root.full-screen;
+                    toggle-playlist => { Logic.toggle-playlist(); }
+                }
+
+                if !App.has-media: Landing {
+                    input: root.landing-input;
+                    browse => { Logic.open-file(); }
+                    submit(t) => {
+                        root.landing-input = t;
+                        Logic.startup-submit(t);
+                    }
+                }
+
+                // playlist sidebar overlay
+                if App.playlist-open: PlaylistPanel {
+                    x: parent.width - self.width;
+                    y: 0;
+                    height: 100%;
+                }
+
+                if App.has-media: BottomBar {
+                    opacity: root.bar-opacity;
+                    visible: root.bar-opacity > 0.01;
+                    x: 0;
+                    y: parent.height - self.height;
+                    width: 100%;
+                    toggle-play => { Logic.toggle-play(); }
+                    seek(v) => { Logic.seek(v); }
+                    volume(v) => { Logic.volume(v); }
+                    open-settings => { Logic.open-dialog("hwdec"); }
+                    toggle-fullscreen => { root.full-screen = !root.full-screen; }
+                    open-subtitles => { root.subtitle-menu-open = true; }
+                }
+        }
+
+        // click-away for top menus / subtitle popover
+        if root.menu != "" || root.subtitle-menu-open: TouchArea {
+            clicked => { root.menu = ""; root.subtitle-menu-open = false; }
+        }
+
+        // ---------------- Hardware menu (one row -> flyout) ----------------
+        if root.menu == "hardware": Dropdown {
+            x: Metrics.hw-x;
+            y: 58px;
+            FlyoutRow {
+                label: "Default Backend";
+                active: root.menu-sub == "backend";
+                entered => { root.menu-sub = "backend"; }
+            }
+        }
+        if root.menu == "hardware" && root.menu-sub == "backend": Dropdown {
+            x: Metrics.hw-x + 274px;
+            y: 58px + 6px;
+            for entry in App.hw-options: MenuRow {
+                label: entry.label;
+                value: entry.value;
+                checked: entry.checked;
+                activated(v) => { Logic.set-hwdec(v); root.menu = ""; }
+            }
+            MenuSeparator { }
+            MenuRow {
+                label: "Reset Default";
+                value: "__reset";
+                activated(v) => { Logic.reset-hwdec(); root.menu = ""; }
+            }
+        }
+
+        // ---------------- YouTube menu ----------------
+        if root.menu == "youtube": Dropdown {
+            x: Metrics.yt-x;
+            y: 58px;
+            MenuRow {
+                label: "Download YouTube Video";
+                value: "download";
+                activated(v) => { root.menu = ""; Logic.open-dialog("download"); }
+                entered => { root.menu-sub = ""; }
+            }
+            FlyoutRow {
+                label: "Download Location";
+                active: root.menu-sub == "location";
+                entered => { root.menu-sub = "location"; }
+            }
+            FlyoutRow {
+                label: "Default Extension";
+                active: root.menu-sub == "extension";
+                entered => { root.menu-sub = "extension"; }
+            }
+        }
+        if root.menu == "youtube" && root.menu-sub == "location": Dropdown {
+            x: Metrics.yt-x + 274px;
+            y: 58px + 6px + 36px;
+            MenuRow { label: "Set Download Folder"; value: "dir"; activated(v) => { root.menu = ""; Logic.set-download-dir(); } }
+            MenuRow { label: "Reset to Default"; value: "resetdir"; activated(v) => { root.menu = ""; Logic.reset-download-dir(); } }
+        }
+        if root.menu == "youtube" && root.menu-sub == "extension": Dropdown {
+            x: Metrics.yt-x + 274px;
+            y: 58px + 6px + 72px;
+            MenuRow { label: ".mp4"; value: "mp4"; checked: App.extension == "mp4"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
+            MenuRow { label: ".mkv"; value: "mkv"; checked: App.extension == "mkv"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
+            MenuRow { label: ".webm"; value: "webm"; checked: App.extension == "webm"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
+        }
+
+        // ---------------- Converter menu ----------------
+        if root.menu == "convert": Dropdown {
+            x: Metrics.cv-x;
+            y: 58px;
+            FlyoutRow {
+                label: "Video";
+                active: root.menu-sub == "video";
+                entered => { root.menu-sub = "video"; }
+            }
+            FlyoutRow {
+                label: "Audio";
+                active: root.menu-sub == "audio";
+                entered => { root.menu-sub = "audio"; }
+            }
+            FlyoutRow {
+                label: "Image";
+                active: root.menu-sub == "image";
+                entered => { root.menu-sub = "image"; }
+            }
+        }
+        if root.menu == "convert" && root.menu-sub == "video": Dropdown {
+            x: Metrics.cv-x + 274px;
+            y: 58px + 6px;
+            MenuRow { label: "To MP4"; value: "To MP4"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "To MKV"; value: "To MKV"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "To WebM"; value: "To WebM"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "To DaVinci (ProRes)"; value: "To DaVinci"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "Mute Video"; value: "Mute Video"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        }
+        if root.menu == "convert" && root.menu-sub == "audio": Dropdown {
+            x: Metrics.cv-x + 274px;
+            y: 58px + 6px + 36px;
+            MenuRow { label: "To MP3"; value: "To MP3"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "Extract Audio"; value: "Extract Audio"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        }
+        if root.menu == "convert" && root.menu-sub == "image": Dropdown {
+            x: Metrics.cv-x + 274px;
+            y: 58px + 6px + 72px;
+            MenuRow { label: "To JPG"; value: "To JPG"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "To WebP"; value: "To WebP"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+            MenuRow { label: "To GIF"; value: "To GIF"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        }
+
+        if root.subtitle-menu-open: SubtitleMenu {
+            x: parent.width - self.width - 16px;
+            y: parent.height - 86px - self.height - 8px;
+            select(v) => { Logic.subtitle-selected(v); root.subtitle-menu-open = false; }
+        }
+
+        // ---------------- modal dialogs ----------------
+        if App.dialog != "": Rectangle {
+            background: rgba(0, 0, 0, 0.66);
+
+            DialogShell {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                heading: App.dialog-title;
+                panel-height: (App.dialog == "quality" || App.dialog == "hwdec") ? 400px : App.dialog == "download" ? 540px : (App.dialog == "convert" ? 460px : (App.dialog == "search" ? 500px : (App.dialog == "info" ? 440px : 280px)));
+                closable: !App.busy;
+                close => { Logic.close-dialog(); }
+
+                if App.dialog == "hwdec": VerticalLayout {
+                    spacing: 6px;
+                    Text { text: App.dialog-message; color: Palette.subtext; font-size: 13px; height: 20px; }
+                    for entry in App.hw-options: MenuRow {
+                        label: entry.label;
+                        value: entry.value;
+                        checked: entry.checked;
+                        activated(v) => { Logic.dialog-confirm("hwdec", v); }
+                    }
+                }
+
+                if App.dialog == "quality": VerticalLayout {
+                    spacing: 6px;
+                    Text { text: App.dialog-message; color: Palette.subtext; font-size: 13px; height: 22px; }
+                    for q in App.quality-options: MenuRow {
+                        label: q.label;
+                        value: q.value;
+                        checked: q.checked;
+                        activated(v) => { Logic.dialog-confirm("quality", v); }
+                    }
+                }
+
+                if App.dialog == "resume": VerticalLayout {
+                    spacing: 18px;
+                    alignment: center;
+                    Text {
+                        text: App.dialog-message;
+                        color: Palette.text;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Saved position \{App.resume-time}";
+                        color: Palette.accent;
+                        font-size: 13px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        GhostButton {
+                            label: "Start over";
+                            clicked => { Logic.dialog-confirm("resume", "restart"); }
+                        }
+                        PrimaryButton {
+                            label: "Continue at \{App.resume-time}";
+                            pad: 20px;
+                            clicked => { Logic.dialog-confirm("resume", "continue"); }
+                        }
+                    }
+                }
+
+                if App.dialog == "url": VerticalLayout {
+                    spacing: 14px;
+                    Text { text: "Paste a YouTube URL, or type a search query."; color: Palette.subtext; font-size: 13px; wrap: word-wrap; }
+                    Rectangle {
+                        height: 42px;
+                        border-radius: 8px;
+                        background: Palette.base;
+                        border-width: 1px;
+                        border-color: url-field.has-focus ? Palette.accent : Palette.line;
+                        animate border-color { duration: 100ms; }
+                        url-field := TextInput {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            height: 100%;
+                            text <=> App.dialog-value;
+                            color: Palette.text;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            accepted => { Logic.dialog-confirm("url", App.dialog-value); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        PrimaryButton {
+                            label: "Play / Search";
+                            clicked => { Logic.dialog-confirm("url", App.dialog-value); }
+                        }
+                    }
+                }
+
+                if App.dialog == "search": VerticalLayout {
+                    spacing: 10px;
+                    Text { text: "Results from YouTube (yt-dlp)"; color: Palette.faint; font-size: 11.5px; }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        background: Palette.base;
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        clip: true;
+                        ListView {
+                            for entry[idx] in App.search-results: Rectangle {
+                                height: 56px;
+                                background: res-ta.has-hover ? Palette.surface1 : transparent;
+                                Text {
+                                    x: 12px;
+                                    y: 7px;
+                                    width: parent.width - 24px;
+                                    text: entry.title;
+                                    color: Palette.text;
+                                    font-size: 12.5px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    x: 12px;
+                                    y: 29px;
+                                    width: parent.width - 24px;
+                                    text: entry.detail;
+                                    color: Palette.faint;
+                                    font-size: 10.5px;
+                                    overflow: elide;
+                                }
+                                res-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Logic.search-result-selected(idx); }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: App.search-results.length == 0 ? "Searching…" : "Choose a video to play.";
+                        color: Palette.faint;
+                        font-size: 11px;
+                    }
+                }
+
+                if App.dialog == "download": VerticalLayout {
+                    spacing: 10px;
+                    Text { text: "URL"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 8px;
+                        background: Palette.base;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        TextInput {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            height: 100%;
+                            text <=> Download.url;
+                            color: Palette.text;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text { text: "Quality"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for q in App.quality-options: Rectangle {
+                            height: 32px;
+                            border-radius: 7px;
+                            background: Download.quality == q.value ? Palette.accent : (qta.has-hover ? Palette.surface1 : Palette.surface0);
+                            animate background { duration: 90ms; }
+                            Text {
+                                text: q.label;
+                                color: Download.quality == q.value ? white : Palette.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            qta := TouchArea { mouse-cursor: pointer; clicked => { Download.quality = q.value; } }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        CheckRow { label: "Subtitles"; checked: Download.subs; toggled => { Download.subs = !Download.subs; } }
+                        CheckRow { label: "Thumbnail"; checked: Download.thumb; toggled => { Download.thumb = !Download.thumb; } }
+                        CheckRow { label: "Chapters"; checked: Download.chapters; toggled => { Download.chapters = !Download.chapters; } }
+                        CheckRow { label: "Info .txt"; checked: Download.metadata; toggled => { Download.metadata = !Download.metadata; } }
+                    }
+                    ProgressBar { value: Download.progress; }
+                    Text {
+                        text: Download.status;
+                        color: Palette.subtext;
+                        font-size: 11px;
+                        height: 32px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        if !App.busy: GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+                        PrimaryButton {
+                            label: App.busy ? "Cancel" : "Download";
+                            clicked => { if (App.busy) { Logic.cancel-task(); } else { Logic.start-download(); } }
+                        }
+                    }
+                }
+
+                if App.dialog == "convert": VerticalLayout {
+                    spacing: 10px;
+                    Text { text: "Target: \{Convert.mode}"; color: Palette.accent; font-size: 14px; font-weight: 700; }
+                    Text { text: "Input file"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 8px;
+                        background: Palette.base;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        Text {
+                            x: 12px;
+                            width: parent.width - 108px;
+                            text: Convert.input == "" ? "No file selected" : Convert.input;
+                            color: Convert.input == "" ? Palette.faint : Palette.text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            x: parent.width - 92px;
+                            y: 5px;
+                            width: 82px;
+                            height: 30px;
+                            border-radius: 6px;
+                            background: browse-ta.has-hover ? Palette.surface1 : Palette.surface0;
+                            Text { text: "Browse…"; color: Palette.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                            browse-ta := TouchArea { mouse-cursor: pointer; clicked => { Logic.choose-convert-input(); } }
+                        }
+                    }
+                    Text { text: "Encoder"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for enc in ["By CPU", "By CUDA", "By NVENC"]: Rectangle {
+                            height: 36px;
+                            border-radius: 8px;
+                            background: et.has-hover ? Palette.surface1 : Palette.surface0;
+                            border-width: 1px;
+                            border-color: Palette.line;
+                            Text { text: enc; color: Palette.text; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                            et := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Logic.start-convert(enc); }
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Image, audio and mute modes ignore the encoder choice.";
+                        color: Palette.faint;
+                        font-size: 10px;
+                    }
+                    ProgressBar { value: Convert.progress; }
+                    Text {
+                        text: Convert.status;
+                        color: Palette.subtext;
+                        font-size: 11px;
+                        height: 60px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        if !App.busy: GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+                        PrimaryButton {
+                            label: App.busy ? "Cancel" : "Start";
+                            clicked => {
+                                if (App.busy) { Logic.cancel-task(); }
+                                else { Logic.start-convert("By CPU"); }
+                            }
+                        }
+                    }
+                }
+
+                if App.dialog == "info": VerticalLayout {
+                    spacing: 14px;
+                    Text {
+                        text: App.info-text;
+                        color: Palette.text;
+                        font-size: 12px;
+                        font-family: "monospace";
+                        wrap: word-wrap;
+                        vertical-stretch: 1;
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+                    }
+                }
+            }
+        }
+
+        if App.toast != "": Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - 118px;
+            width: min(parent.width - 80px, toast-text.preferred-width + 44px);
+            height: 42px;
+            border-radius: 10px;
+            background: #1c1c1ff2;
+            border-width: 1px;
+            border-color: Palette.line;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: #00000070;
+
+            toast-text := Text {
+                x: 18px;
+                text: App.toast;
+                color: Palette.text;
+                font-size: 12.5px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width - 36px;
+                overflow: elide;
+            }
+        }
+    }
+
+    init => {
+        keys.focus();
+    }
+}
