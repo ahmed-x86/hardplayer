@@ -2,7 +2,7 @@
 // A quiet, single-accent cinema theme: near-black surfaces, one red accent,
 // restrained type, and small vector icons instead of emoji.
 
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { SeekBar } from "seekbar.slint";
 
 export global Palette {
@@ -54,6 +54,33 @@ export struct SearchEntry {
     url: string,
 }
 
+export struct ProbeQuality {
+    id: string,
+    label: string,
+    size-text: string,
+    has-h264: bool,
+}
+
+export struct QueueEntry {
+    id: int,
+    title: string,
+    preset: string,
+    status: string,
+    status-line: string,
+    progress: float,
+    error-raw: string,
+    can-retry-client: bool,
+    has-output: bool,
+}
+
+export struct HistoryItem {
+    title: string,
+    url: string,
+    path: string,
+    preset: string,
+    size-text: string,
+}
+
 export global App {
     in-out property <bool> has-media: false;
     in-out property <bool> playing: false;
@@ -92,18 +119,81 @@ export global App {
     in-out property <bool> can-cancel: false;
     in-out property <string> toast: "";
     in-out property <[SearchEntry]> search-results;
+    in-out property <string> search-query: "";
+    in-out property <int> search-count: 8;
+    in-out property <bool> search-newest: false;
     in-out property <float> volume: 100;
 }
 
 export global Download {
+    in-out property <string> tab: "new";
     in-out property <string> url: "";
     in-out property <string> quality: "best";
+    in-out property <bool> compat-h264: false;
+    in-out property <string> container: "mp4";
+    in-out property <string> audio-format: "mp3";
+    in-out property <string> audio-quality: "192K";
     in-out property <bool> subs: false;
+    in-out property <string> sub-langs: "en,ar";
+    in-out property <bool> embed-subs: true;
     in-out property <bool> thumb: false;
     in-out property <bool> chapters: false;
     in-out property <bool> metadata: false;
+    in-out property <bool> info-json: false;
+    in-out property <bool> split-chapters: false;
+    in-out property <string> sponsorblock: "off";
+    in-out property <string> clip-range: "";
+    in-out property <bool> exact-cuts: false;
+    in-out property <bool> is-playlist: false;
+    in-out property <string> playlist-items: "";
+    in-out property <bool> live-from-start: false;
+    in-out property <bool> wait-for-live: false;
+    in-out property <bool> hls-mpegts: false;
+
+    in-out property <bool> probing: false;
+    in-out property <string> probe-title: "";
+    in-out property <string> probe-meta: "";
+    in-out property <string> probe-error: "";
+    in-out property <[ProbeQuality]> probe-qualities;
+    in-out property <bool> show-advanced: false;
+
     in-out property <string> status: "";
     in-out property <float> progress: 0;
+    in-out property <[QueueEntry]> queue-items;
+    in-out property <int> active-count: 0;
+    in-out property <[HistoryItem]> history-items;
+    in-out property <int> expanded-error-id: -1;
+    in-out property <string> last-output-path: "";
+}
+
+export global YtEngine {
+    in-out property <string> sub-langs: "en,ar";
+    in-out property <bool> embed-subs: true;
+    in-out property <string> sponsorblock-cats: "sponsor,selfpromo,intro,outro";
+    in-out property <string> rate-limit: "";
+    in-out property <int> concurrent-fragments: 4;
+    in-out property <int> concurrent-jobs: 2;
+    in-out property <int> retries: 10;
+    in-out property <string> proxy: "";
+    in-out property <string> cookies-mode: "none";
+    in-out property <string> cookies-browser: "firefox";
+    in-out property <string> cookies-file: "";
+    in-out property <string> player-client: "auto";
+    in-out property <string> js-runtime: "auto";
+    in-out property <bool> remote-ejs: true;
+    in-out property <bool> restrict-filenames: false;
+    in-out property <bool> use-archive: false;
+    in-out property <bool> delete-part-on-cancel: true;
+    in-out property <string> filename-template: "%(title).150B [%(id)s].%(ext)s";
+    in-out property <string> update-channel: "stable";
+    in-out property <bool> use-aria2: false;
+    in-out property <string> download-dir-display: "";
+
+    in-out property <bool> checking: false;
+    in-out property <bool> updating: false;
+    in-out property <bool> is-managed: false;
+    in-out property <string> setup-report: "";
+    in-out property <string> setup-status: "";
 }
 
 export global Convert {
@@ -128,6 +218,7 @@ export global Logic {
     callback open-file();
     callback open-url(string);
     callback search(string);
+    callback search-with-options(string, int, bool);
     callback track-selected(int);
     callback subtitle-selected(string);
     callback set-hwdec(string);
@@ -149,6 +240,32 @@ export global Logic {
     callback startup-submit(string);
     callback copy-to-clipboard(string);
     callback search-result-selected(int);
+    callback search-download-result(int);
+    callback search-copy-result(int);
+
+    // Enhanced YouTube Download Center callbacks
+    callback paste-download-url();
+    callback import-batch-file();
+    callback probe-download-url();
+    callback enqueue-download();
+    callback job-pause(int);
+    callback job-resume(int);
+    callback job-cancel(int, bool);
+    callback job-retry-client(int);
+    callback job-open-file(int);
+    callback job-open-folder(int);
+    callback clear-finished-jobs();
+    callback history-open-file(int);
+    callback history-open-folder(int);
+    callback history-redownload(int);
+    callback clear-history();
+    callback save-yt-settings();
+    callback pick-cookies-file();
+    callback run-setup-check(bool);
+    callback update-ytdlp();
+    callback install-managed-ytdlp();
+    callback remove-managed-ytdlp();
+    callback open-last-downloaded(bool);
 }
 
 // ---------------------------------------------------------------------
@@ -593,16 +710,30 @@ component MenuLabel inherits Text {
 
 component ProgressBar inherits Rectangle {
     in property <float> value: 0;
-    height: 6px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: self.height / 2;
     background: Palette.surface0;
+    border-width: 1px;
+    border-color: Palette.line;
+    clip: true;
 
     Rectangle {
-        width: max(0px, min(parent.width, parent.width * clamp(0, root.value, 1)));
+        x: 0;
+        width: max(0px, parent.width * clamp(0, root.value, 1));
         height: 100%;
-        border-radius: 3px;
+        border-radius: parent.height / 2;
         background: Palette.accent;
-        animate width { duration: 150ms; }
+        animate width { duration: 160ms; easing: ease-out; }
+
+        // subtle top highlight so the fill reads as a polished bar
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 45%;
+            border-radius: parent.height / 2;
+            background: #ffffff24;
+        }
     }
 }
 
@@ -611,15 +742,16 @@ component CheckRow inherits Rectangle {
     in property <bool> checked: false;
     callback toggled();
 
-    height: 32px;
+    height: 30px;
+    min-width: check-txt.preferred-width + 34px;
     border-radius: 6px;
     background: ta.has-hover ? Palette.surface1 : transparent;
 
     Rectangle {
-        x: 2px;
-        y: (parent.height - 17px) / 2;
-        width: 17px;
-        height: 17px;
+        x: 4px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
         border-radius: 4px;
         border-width: 1.4px;
         border-color: root.checked ? Palette.accent : Palette.surface2;
@@ -633,11 +765,12 @@ component CheckRow inherits Rectangle {
             ink: white;
         }
     }
-    Text {
+    check-txt := Text {
         x: 26px;
+        height: 100%;
         text: root.label;
         color: Palette.text;
-        font-size: 12.5px;
+        font-size: 12px;
         vertical-alignment: center;
     }
     ta := TouchArea {
@@ -646,14 +779,55 @@ component CheckRow inherits Rectangle {
     }
 }
 
+component ChipBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    in property <bool> enabled: true;
+    in property <length> pad: 12px;
+    in property <length> btn-height: 30px;
+    callback clicked();
+
+    height: root.btn-height;
+    width: chip-txt.preferred-width + root.pad * 2;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: root.active ? Palette.accent : Palette.line;
+    background: !root.enabled
+        ? Palette.base
+        : root.active
+            ? (root.accent ? Palette.accent : Palette.accent-dim)
+            : (chip-ta.has-hover ? Palette.surface1 : Palette.surface0);
+    opacity: root.enabled ? 1 : 0.45;
+    animate background { duration: 90ms; }
+
+    chip-txt := Text {
+        text: root.label;
+        color: root.active ? white : Palette.text;
+        font-size: 11.5px;
+        font-weight: root.active ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    chip-ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
 component DialogShell inherits Rectangle {
     in property <string> heading;
+    in property <length> panel-width: 560px;
     in property <length> panel-height: 380px;
+    in property <bool> auto-height: false;
     in-out property <bool> closable: true;
     callback close();
 
-    width: 560px;
-    height: root.panel-height;
+    width: root.panel-width;
+    height: root.auto-height
+        ? min(root.panel-height, max(320px, inner.preferred-height))
+        : root.panel-height;
+    animate height { duration: 140ms; easing: ease-out; }
     border-radius: 14px;
     background: Palette.mantle;
     border-width: 1px;
@@ -662,15 +836,15 @@ component DialogShell inherits Rectangle {
     drop-shadow-color: #00000090;
     drop-shadow-offset-y: 14px;
 
-    VerticalLayout {
-        padding: 24px;
-        spacing: 14px;
+    inner := VerticalLayout {
+        padding: 22px;
+        spacing: 12px;
 
         HorizontalLayout {
             Text {
                 text: root.heading;
                 color: Palette.text;
-                font-size: 19px;
+                font-size: 18px;
                 font-weight: 700;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
@@ -1433,9 +1607,15 @@ export component MainWindow inherits Window {
             x: Metrics.yt-x;
             y: 58px;
             MenuRow {
-                label: "Download YouTube Video";
+                label: "Download Video / Playlist";
                 value: "download";
-                activated(v) => { root.menu = ""; Logic.open-dialog("download"); }
+                activated(v) => { root.menu = ""; Download.tab = "new"; Logic.open-dialog("download"); }
+                entered => { root.menu-sub = ""; }
+            }
+            MenuRow {
+                label: Download.active-count > 0 ? "Queue & History (\{Download.active-count} active)" : "Queue & History";
+                value: "queue";
+                activated(v) => { root.menu = ""; Download.tab = "queue"; Logic.open-dialog("download"); }
                 entered => { root.menu-sub = ""; }
             }
             FlyoutRow {
@@ -1448,16 +1628,29 @@ export component MainWindow inherits Window {
                 active: root.menu-sub == "extension";
                 entered => { root.menu-sub = "extension"; }
             }
+            MenuSeparator { }
+            MenuRow {
+                label: "Engine Settings";
+                value: "settings";
+                activated(v) => { root.menu = ""; Download.tab = "settings"; Logic.open-dialog("download"); }
+                entered => { root.menu-sub = ""; }
+            }
+            MenuRow {
+                label: "Check Setup & Update";
+                value: "setup";
+                activated(v) => { root.menu = ""; Download.tab = "setup"; Logic.open-dialog("download"); Logic.run-setup-check(false); }
+                entered => { root.menu-sub = ""; }
+            }
         }
         if root.menu == "youtube" && root.menu-sub == "location": Dropdown {
             x: Metrics.yt-x + 274px;
-            y: 58px + 6px + 36px;
+            y: 58px + 6px + 72px;
             MenuRow { label: "Set Download Folder"; value: "dir"; activated(v) => { root.menu = ""; Logic.set-download-dir(); } }
             MenuRow { label: "Reset to Default"; value: "resetdir"; activated(v) => { root.menu = ""; Logic.reset-download-dir(); } }
         }
         if root.menu == "youtube" && root.menu-sub == "extension": Dropdown {
             x: Metrics.yt-x + 274px;
-            y: 58px + 6px + 72px;
+            y: 58px + 6px + 108px;
             MenuRow { label: ".mp4"; value: "mp4"; checked: App.extension == "mp4"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
             MenuRow { label: ".mkv"; value: "mkv"; checked: App.extension == "mkv"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
             MenuRow { label: ".webm"; value: "webm"; checked: App.extension == "webm"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
@@ -1520,8 +1713,10 @@ export component MainWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 heading: App.dialog-title;
-                panel-height: (App.dialog == "quality" || App.dialog == "hwdec") ? 400px : App.dialog == "download" ? 540px : (App.dialog == "convert" ? 460px : (App.dialog == "search" ? 500px : (App.dialog == "info" ? 440px : 280px)));
-                closable: !App.busy;
+                panel-width: App.dialog == "download" ? min(parent.width - 40px, 760px) : (App.dialog == "search" ? min(parent.width - 40px, 640px) : 560px);
+                panel-height: (App.dialog == "quality" || App.dialog == "hwdec") ? 400px : App.dialog == "download" ? min(parent.height - 32px, 640px) : (App.dialog == "convert" ? 460px : (App.dialog == "search" ? min(parent.height - 40px, 560px) : (App.dialog == "info" ? 440px : 280px)));
+                auto-height: App.dialog == "download" && (Download.tab == "new" || Download.tab == "settings");
+                closable: App.dialog == "download" || !App.busy;
                 close => { Logic.close-dialog(); }
 
                 if App.dialog == "hwdec": VerticalLayout {
@@ -1611,7 +1806,55 @@ export component MainWindow inherits Window {
 
                 if App.dialog == "search": VerticalLayout {
                     spacing: 10px;
-                    Text { text: "Results from YouTube (yt-dlp)"; color: Palette.faint; font-size: 11.5px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 8px;
+                            background: Palette.base;
+                            border-width: 1px;
+                            border-color: search-field.has-focus ? Palette.accent : Palette.line;
+                            clip: true;
+                            search-field := TextInput {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: 100%;
+                                text <=> App.search-query;
+                                color: Palette.text;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                accepted => { Logic.search-with-options(App.search-query, App.search-count, App.search-newest); }
+                            }
+                        }
+                        ChipBtn {
+                            label: App.search-newest ? "Newest" : "Relevant";
+                            active: App.search-newest;
+                            btn-height: 36px;
+                            clicked => {
+                                App.search-newest = !App.search-newest;
+                                if (App.search-query != "") {
+                                    Logic.search-with-options(App.search-query, App.search-count, App.search-newest);
+                                }
+                            }
+                        }
+                        ChipBtn {
+                            label: "\{App.search-count} items";
+                            btn-height: 36px;
+                            clicked => {
+                                App.search-count = App.search-count == 8 ? 15 : 8;
+                                if (App.search-query != "") {
+                                    Logic.search-with-options(App.search-query, App.search-count, App.search-newest);
+                                }
+                            }
+                        }
+                        PrimaryButton {
+                            label: "Search";
+                            pad: 14px;
+                            height: 36px;
+                            clicked => { Logic.search-with-options(App.search-query, App.search-count, App.search-newest); }
+                        }
+                    }
                     Rectangle {
                         vertical-stretch: 1;
                         background: Palette.base;
@@ -1621,12 +1864,16 @@ export component MainWindow inherits Window {
                         clip: true;
                         ListView {
                             for entry[idx] in App.search-results: Rectangle {
-                                height: 56px;
+                                height: 58px;
                                 background: res-ta.has-hover ? Palette.surface1 : transparent;
+                                res-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { Logic.search-result-selected(idx); }
+                                }
                                 Text {
                                     x: 12px;
-                                    y: 7px;
-                                    width: parent.width - 24px;
+                                    y: 8px;
+                                    width: parent.width - 104px;
                                     text: entry.title;
                                     color: Palette.text;
                                     font-size: 12.5px;
@@ -1635,22 +1882,36 @@ export component MainWindow inherits Window {
                                 }
                                 Text {
                                     x: 12px;
-                                    y: 29px;
-                                    width: parent.width - 24px;
+                                    y: 30px;
+                                    width: parent.width - 104px;
                                     text: entry.detail;
                                     color: Palette.faint;
                                     font-size: 10.5px;
                                     overflow: elide;
                                 }
-                                res-ta := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { Logic.search-result-selected(idx); }
+                                HorizontalLayout {
+                                    x: parent.width - 84px;
+                                    y: 13px;
+                                    width: 74px;
+                                    spacing: 4px;
+                                    IconBtn {
+                                        icon: "download";
+                                        dim: 32px;
+                                        icon-size: 15px;
+                                        clicked => { Logic.search-download-result(idx); }
+                                    }
+                                    IconBtn {
+                                        icon: "link";
+                                        dim: 32px;
+                                        icon-size: 15px;
+                                        clicked => { Logic.search-copy-result(idx); }
+                                    }
                                 }
                             }
                         }
                     }
                     Text {
-                        text: App.search-results.length == 0 ? "Searching…" : "Choose a video to play.";
+                        text: App.search-results.length == 0 ? "Enter a query or wait for results…" : "Click a result to play, or use the icons to download / copy URL.";
                         color: Palette.faint;
                         font-size: 11px;
                     }
@@ -1658,65 +1919,731 @@ export component MainWindow inherits Window {
 
                 if App.dialog == "download": VerticalLayout {
                     spacing: 10px;
-                    Text { text: "URL"; color: Palette.faint; font-size: 11px; font-weight: 700; }
-                    Rectangle {
-                        height: 40px;
-                        border-radius: 8px;
-                        background: Palette.base;
-                        border-width: 1px;
-                        border-color: Palette.line;
-                        TextInput {
-                            x: 12px;
-                            width: parent.width - 24px;
-                            height: 100%;
-                            text <=> Download.url;
-                            color: Palette.text;
-                            font-size: 13px;
-                            vertical-alignment: center;
-                        }
-                    }
-                    Text { text: "Quality"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+
+                    // Tab bar
                     HorizontalLayout {
                         spacing: 6px;
-                        for q in App.quality-options: Rectangle {
-                            height: 32px;
-                            border-radius: 7px;
-                            background: Download.quality == q.value ? Palette.accent : (qta.has-hover ? Palette.surface1 : Palette.surface0);
-                            animate background { duration: 90ms; }
-                            Text {
-                                text: q.label;
-                                color: Download.quality == q.value ? white : Palette.text;
-                                font-size: 12px;
-                                font-weight: 600;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                        ChipBtn {
+                            label: "Download";
+                            active: Download.tab == "new";
+                            accent: true;
+                            clicked => { Download.tab = "new"; }
+                        }
+                        ChipBtn {
+                            label: Download.active-count > 0
+                                ? "Queue (\{Download.active-count}/\{Download.queue-items.length})"
+                                : "Queue (\{Download.queue-items.length})";
+                            active: Download.tab == "queue";
+                            accent: true;
+                            clicked => { Download.tab = "queue"; }
+                        }
+                        ChipBtn {
+                            label: "History (\{Download.history-items.length})";
+                            active: Download.tab == "history";
+                            accent: true;
+                            clicked => { Download.tab = "history"; }
+                        }
+                        ChipBtn {
+                            label: "Settings";
+                            active: Download.tab == "settings";
+                            accent: true;
+                            clicked => { Download.tab = "settings"; }
+                        }
+                        ChipBtn {
+                            label: "Setup & Update";
+                            active: Download.tab == "setup";
+                            accent: true;
+                            clicked => {
+                                Download.tab = "setup";
+                                if (YtEngine.setup-report == "") { Logic.run-setup-check(false); }
                             }
-                            qta := TouchArea { mouse-cursor: pointer; clicked => { Download.quality = q.value; } }
                         }
                     }
-                    HorizontalLayout {
-                        spacing: 14px;
-                        CheckRow { label: "Subtitles"; checked: Download.subs; toggled => { Download.subs = !Download.subs; } }
-                        CheckRow { label: "Thumbnail"; checked: Download.thumb; toggled => { Download.thumb = !Download.thumb; } }
-                        CheckRow { label: "Chapters"; checked: Download.chapters; toggled => { Download.chapters = !Download.chapters; } }
-                        CheckRow { label: "Info .txt"; checked: Download.metadata; toggled => { Download.metadata = !Download.metadata; } }
+
+                    // ---------------- TAB 1: NEW DOWNLOAD ----------------
+                    if Download.tab == "new": sv-new := ScrollView {
+                        vertical-stretch: 1;
+                        preferred-height: dl-new-col.preferred-height + 14px;
+                        // The content is exactly as wide as the visible area, so nothing can
+                        // spill over the right edge or get centred inside a wider viewport.
+                        viewport-width: self.width - 16px;
+                        viewport-height: dl-new-col.preferred-height + 8px;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: sv-new.viewport-width;
+                            height: sv-new.viewport-height;
+                        dl-new-col := VerticalLayout {
+                            spacing: 9px;
+
+                            Text { text: "URL (single video, playlist, channel, or multi-site link)"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 38px;
+                                    border-radius: 8px;
+                                    background: Palette.base;
+                                    border-width: 1px;
+                                    border-color: dl-url-input.has-focus ? Palette.accent : Palette.line;
+                                    clip: true;
+                                    dl-url-input := TextInput {
+                                        x: 10px;
+                                        width: parent.width - 20px;
+                                        height: 100%;
+                                        text <=> Download.url;
+                                        color: Palette.text;
+                                        font-size: 12.5px;
+                                        vertical-alignment: center;
+                                        accepted => { Logic.probe-download-url(); }
+                                    }
+                                }
+                                ChipBtn { label: "Paste"; btn-height: 38px; clicked => { Logic.paste-download-url(); } }
+                                ChipBtn {
+                                    label: Download.probing ? "Checking…" : "Fetch Info";
+                                    enabled: !Download.probing;
+                                    active: true;
+                                    btn-height: 38px;
+                                    clicked => { Logic.probe-download-url(); }
+                                }
+                                ChipBtn { label: "Batch .txt"; btn-height: 38px; clicked => { Logic.import-batch-file(); } }
+                            }
+
+                            if Download.probe-title != "" || Download.probe-error != "": Rectangle {
+                                border-radius: 8px;
+                                background: Palette.base;
+                                border-width: 1px;
+                                border-color: Download.probe-error != "" ? Palette.accent : Palette.line;
+                                height: probe-col.preferred-height + 16px;
+                                probe-col := VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 3px;
+                                    if Download.probe-title != "": Text {
+                                        text: Download.probe-title;
+                                        color: Palette.text;
+                                        font-size: 12.5px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    if Download.probe-meta != "": Text {
+                                        text: Download.probe-meta;
+                                        color: Palette.subtext;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                    if Download.probe-error != "": Text {
+                                        text: Download.probe-error;
+                                        color: Palette.accent-hover;
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            Text { text: "Quality Preset"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                            if Download.probe-qualities.length > 0: Rectangle {
+                                // Chips wrap into rows of four so none of them can leave the frame.
+                                height: ceil(Download.probe-qualities.length / 4) * 36px - 6px;
+                                for pq[i] in Download.probe-qualities: ChipBtn {
+                                    x: mod(i, 4) * ((parent.width + 6px) / 4);
+                                    y: floor(i / 4) * 36px;
+                                    width: (parent.width - 18px) / 4;
+                                    label: pq.size-text == "" ? pq.label : "\{pq.label} (\{pq.size-text})";
+                                    active: Download.quality == pq.id;
+                                    accent: true;
+                                    clicked => { Download.quality = pq.id; }
+                                }
+                            }
+                            if Download.probe-qualities.length == 0: HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                for q in App.quality-options: ChipBtn {
+                                    label: q.label;
+                                    active: Download.quality == q.value;
+                                    accent: true;
+                                    clicked => { Download.quality = q.value; }
+                                }
+                            }
+
+                            if Download.quality != "audio": HorizontalLayout {
+                                spacing: 8px;
+                                CheckRow {
+                                    label: "Works on all devices (MP4 / H.264 + AAC)";
+                                    checked: Download.compat-h264;
+                                    toggled => {
+                                        Download.compat-h264 = !Download.compat-h264;
+                                        if (Download.compat-h264) { Download.container = "mp4"; }
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text { text: "Container:"; color: Palette.faint; font-size: 11.5px; vertical-alignment: center; }
+                                for ext in ["mp4", "mkv", "webm"]: ChipBtn {
+                                    label: ".\{ext}";
+                                    active: Download.container == ext;
+                                    clicked => { Download.container = ext; }
+                                }
+                            }
+
+                            if Download.quality == "audio": VerticalLayout {
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    Text { text: "Format:"; color: Palette.faint; font-size: 11.5px; vertical-alignment: center; }
+                                    for fmt in ["mp3", "m4a", "opus", "flac", "wav", "best"]: ChipBtn {
+                                        label: fmt;
+                                        active: Download.audio-format == fmt;
+                                        clicked => { Download.audio-format = fmt; }
+                                    }
+                                }
+                                if Download.audio-format == "mp3" || Download.audio-format == "m4a" || Download.audio-format == "opus": HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    Text { text: "Bitrate:"; color: Palette.faint; font-size: 11.5px; vertical-alignment: center; }
+                                    for aq in ["0", "320K", "192K", "128K"]: ChipBtn {
+                                        label: aq == "0" ? "Best" : aq;
+                                        active: Download.audio-quality == aq;
+                                        clicked => { Download.audio-quality = aq; }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                CheckRow { label: "Subtitles"; checked: Download.subs; toggled => { Download.subs = !Download.subs; } }
+                                CheckRow { label: "Thumbnail"; checked: Download.thumb; toggled => { Download.thumb = !Download.thumb; } }
+                                CheckRow { label: "Chapters"; checked: Download.chapters; toggled => { Download.chapters = !Download.chapters; } }
+                                CheckRow { label: "Embed Tags"; checked: Download.metadata; toggled => { Download.metadata = !Download.metadata; } }
+                                CheckRow { label: ".info.json"; checked: Download.info-json; toggled => { Download.info-json = !Download.info-json; } }
+                            }
+
+                            // Toggle for Playlist / SponsorBlock / Clip / Live options
+                            HorizontalLayout {
+                                spacing: 8px;
+                                ChipBtn {
+                                    label: Download.show-advanced ? "Hide Clip / Playlist / SponsorBlock" : "Playlist · Clip · SponsorBlock · Live…";
+                                    active: Download.show-advanced;
+                                    clicked => { Download.show-advanced = !Download.show-advanced; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: "Save to: \{YtEngine.download-dir-display}";
+                                    color: Palette.faint;
+                                    font-size: 10.5px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            if Download.show-advanced: Rectangle {
+                                border-radius: 8px;
+                                background: Palette.base;
+                                border-width: 1px;
+                                border-color: Palette.line;
+                                height: adv-col.preferred-height + 16px;
+                                adv-col := VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 8px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        CheckRow { label: "Download whole playlist"; checked: Download.is-playlist; toggled => { Download.is-playlist = !Download.is-playlist; } }
+                                        Text { text: "Items (e.g. 1-5,8):"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                                        Rectangle {
+                                            width: 110px;
+                                            height: 28px;
+                                            border-radius: 6px;
+                                            background: Palette.surface0;
+                                            border-width: 1px;
+                                            border-color: Palette.line;
+                                            clip: true;
+                                            TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> Download.playlist-items; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                                        }
+                                        CheckRow { label: "Split chapters"; checked: Download.split-chapters; toggled => { Download.split-chapters = !Download.split-chapters; } }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: "Clip range (10:15-12:30):"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                                        Rectangle {
+                                            width: 130px;
+                                            height: 28px;
+                                            border-radius: 6px;
+                                            background: Palette.surface0;
+                                            border-width: 1px;
+                                            border-color: Palette.line;
+                                            clip: true;
+                                            TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> Download.clip-range; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                                        }
+                                        CheckRow { label: "Exact cuts"; checked: Download.exact-cuts; toggled => { Download.exact-cuts = !Download.exact-cuts; } }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text { text: "SponsorBlock:"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                                        for sb in ["off", "mark", "remove"]: ChipBtn {
+                                            label: sb == "off" ? "Off" : (sb == "mark" ? "Mark Chapters" : "Cut Sponsors");
+                                            active: Download.sponsorblock == sb;
+                                            clicked => { Download.sponsorblock = sb; }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        CheckRow { label: "Live from start"; checked: Download.live-from-start; toggled => { Download.live-from-start = !Download.live-from-start; } }
+                                        CheckRow { label: "Wait if upcoming"; checked: Download.wait-for-live; toggled => { Download.wait-for-live = !Download.wait-for-live; } }
+                                        CheckRow { label: "MPEG-TS live"; checked: Download.hls-mpegts; toggled => { Download.hls-mpegts = !Download.hls-mpegts; } }
+                                    }
+
+                                    if Download.subs: HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: "Sub langs:"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                                        Rectangle {
+                                            width: 120px;
+                                            height: 28px;
+                                            border-radius: 6px;
+                                            background: Palette.surface0;
+                                            border-width: 1px;
+                                            border-color: Palette.line;
+                                            clip: true;
+                                            TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> Download.sub-langs; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                                        }
+                                        CheckRow { label: "Embed subs into video"; checked: Download.embed-subs; toggled => { Download.embed-subs = !Download.embed-subs; } }
+                                    }
+                                }
+                            }
+
+                            ProgressBar { value: Download.progress; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: Download.status;
+                                    color: Palette.subtext;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                                if Download.last-output-path != "": HorizontalLayout {
+                                    spacing: 6px;
+                                    ChipBtn { label: "Open File"; clicked => { Logic.open-last-downloaded(false); } }
+                                    ChipBtn { label: "Open Folder"; clicked => { Logic.open-last-downloaded(true); } }
+                                }
+                            }
+                            Text {
+                                text: "Download only content you have the right to save. Respect copyright and site terms.";
+                                color: Palette.faint;
+                                font-size: 10px;
+                            }
+                        }
+                        }
                     }
-                    ProgressBar { value: Download.progress; }
-                    Text {
-                        text: Download.status;
-                        color: Palette.subtext;
-                        font-size: 11px;
-                        height: 32px;
-                        wrap: word-wrap;
-                        overflow: elide;
+
+                    // ---------------- TAB 2: QUEUE ----------------
+                    if Download.tab == "queue": VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: Download.queue-items.length == 0 ? "Queue is empty" : "\{Download.queue-items.length} item(s) in queue";
+                                color: Palette.subtext;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            ChipBtn { label: "Clear Finished"; clicked => { Logic.clear-finished-jobs(); } }
+                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            background: Palette.base;
+                            border-radius: 9px;
+                            border-width: 1px;
+                            border-color: Palette.line;
+                            clip: true;
+                            ListView {
+                                for job in Download.queue-items: Rectangle {
+                                    height: Download.expanded-error-id == job.id && job.error-raw != "" ? 148px : 78px;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    background: Palette.mantle;
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 5px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text {
+                                                text: job.title;
+                                                color: Palette.text;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: "[\{job.preset}] \{job.status}";
+                                                color: job.status == "failed" ? Palette.accent-hover : (job.status == "completed" ? #6be38c : Palette.subtext);
+                                                font-size: 10.5px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        ProgressBar { value: job.progress; }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            Text {
+                                                text: job.status-line;
+                                                color: Palette.subtext;
+                                                font-size: 10.5px;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+                                            if job.status == "downloading" || job.status == "postprocessing": HorizontalLayout {
+                                                spacing: 4px;
+                                                ChipBtn { label: "Pause"; btn-height: 24px; pad: 8px; clicked => { Logic.job-pause(job.id); } }
+                                                ChipBtn { label: "Cancel"; btn-height: 24px; pad: 8px; clicked => { Logic.job-cancel(job.id, YtEngine.delete-part-on-cancel); } }
+                                            }
+                                            if job.status == "queued": ChipBtn {
+                                                label: "Cancel"; btn-height: 24px; pad: 8px;
+                                                clicked => { Logic.job-cancel(job.id, false); }
+                                            }
+                                            if job.status == "paused" || job.status == "canceled": HorizontalLayout {
+                                                spacing: 4px;
+                                                ChipBtn { label: "Resume"; active: true; btn-height: 24px; pad: 8px; clicked => { Logic.job-resume(job.id); } }
+                                                ChipBtn { label: "Delete .part"; btn-height: 24px; pad: 8px; clicked => { Logic.job-cancel(job.id, true); } }
+                                            }
+                                            if job.status == "failed": HorizontalLayout {
+                                                spacing: 4px;
+                                                ChipBtn { label: "Retry"; active: true; btn-height: 24px; pad: 8px; clicked => { Logic.job-resume(job.id); } }
+                                                if job.can-retry-client: ChipBtn {
+                                                    label: "Next Client"; btn-height: 24px; pad: 8px;
+                                                    clicked => { Logic.job-retry-client(job.id); }
+                                                }
+                                                if job.error-raw != "": ChipBtn {
+                                                    label: Download.expanded-error-id == job.id ? "Hide Log" : "Details";
+                                                    btn-height: 24px; pad: 8px;
+                                                    clicked => { Download.expanded-error-id = Download.expanded-error-id == job.id ? -1 : job.id; }
+                                                }
+                                            }
+                                            if job.status == "completed" && job.has-output: HorizontalLayout {
+                                                spacing: 4px;
+                                                ChipBtn { label: "Open"; btn-height: 24px; pad: 8px; clicked => { Logic.job-open-file(job.id); } }
+                                                ChipBtn { label: "Folder"; btn-height: 24px; pad: 8px; clicked => { Logic.job-open-folder(job.id); } }
+                                            }
+                                        }
+                                        if Download.expanded-error-id == job.id && job.error-raw != "": HorizontalLayout {
+                                            spacing: 6px;
+                                            Text {
+                                                text: job.error-raw;
+                                                color: Palette.faint;
+                                                font-size: 10px;
+                                                font-family: "monospace";
+                                                wrap: word-wrap;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                            }
+                                            ChipBtn { label: "Copy Log"; btn-height: 24px; pad: 8px; clicked => { Logic.copy-to-clipboard(job.error-raw); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    // ---------------- TAB 3: HISTORY ----------------
+                    if Download.tab == "history": VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            Text {
+                                text: Download.history-items.length == 0 ? "No completed downloads yet" : "\{Download.history-items.length} saved item(s)";
+                                color: Palette.subtext;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            ChipBtn { label: "Clear History"; clicked => { Logic.clear-history(); } }
+                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            background: Palette.base;
+                            border-radius: 9px;
+                            border-width: 1px;
+                            border-color: Palette.line;
+                            clip: true;
+                            ListView {
+                                for item[idx] in Download.history-items: Rectangle {
+                                    height: 58px;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    background: Palette.mantle;
+                                    Text {
+                                        x: 12px; y: 8px;
+                                        width: parent.width - 240px;
+                                        text: item.title;
+                                        color: Palette.text;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        x: 12px; y: 30px;
+                                        width: parent.width - 240px;
+                                        text: "\{item.preset} · \{item.size-text}";
+                                        color: Palette.faint;
+                                        font-size: 10.5px;
+                                        overflow: elide;
+                                    }
+                                    HorizontalLayout {
+                                        x: parent.width - 224px;
+                                        y: 16px;
+                                        spacing: 4px;
+                                        ChipBtn { label: "Open"; btn-height: 26px; pad: 8px; clicked => { Logic.history-open-file(idx); } }
+                                        ChipBtn { label: "Folder"; btn-height: 26px; pad: 8px; clicked => { Logic.history-open-folder(idx); } }
+                                        ChipBtn { label: "Re-DL"; btn-height: 26px; pad: 8px; clicked => { Logic.history-redownload(idx); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------- TAB 4: ENGINE SETTINGS ----------------
+                    if Download.tab == "settings": sv-set := ScrollView {
+                        vertical-stretch: 1;
+                        preferred-height: dl-set-col.preferred-height + 14px;
+                        viewport-width: self.width - 16px;
+                        viewport-height: dl-set-col.preferred-height + 8px;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: sv-set.viewport-width;
+                            height: sv-set.viewport-height;
+                        dl-set-col := VerticalLayout {
+                            spacing: 9px;
+
+                            Text { text: "Player Client & JS Runtime"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+                                Text { text: "Client:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                for c in ["auto", "mweb", "tv", "web_safari", "android_vr", "web"]: ChipBtn {
+                                    label: c;
+                                    active: YtEngine.player-client == c;
+                                    clicked => { YtEngine.player-client = c; }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+                                Text { text: "JS Runtime:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                for jr in ["auto", "deno", "node", "quickjs", "none"]: ChipBtn {
+                                    label: jr;
+                                    active: YtEngine.js-runtime == jr;
+                                    clicked => { YtEngine.js-runtime = jr; }
+                                }
+                                CheckRow { label: "Remote EJS"; checked: YtEngine.remote-ejs; toggled => { YtEngine.remote-ejs = !YtEngine.remote-ejs; } }
+                            }
+
+                            Text { text: "Cookies & Proxy (never logged; use cookies cautiously with personal accounts)"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                for cm in ["none", "browser", "file"]: ChipBtn {
+                                    label: cm == "none" ? "No Cookies" : (cm == "browser" ? "From Browser" : "cookies.txt");
+                                    active: YtEngine.cookies-mode == cm;
+                                    clicked => { YtEngine.cookies-mode = cm; }
+                                }
+                            }
+                            if YtEngine.cookies-mode == "browser" || YtEngine.cookies-mode == "file": HorizontalLayout {
+                                spacing: 6px;
+                                if YtEngine.cookies-mode == "browser": HorizontalLayout {
+                                    spacing: 4px;
+                                    for br in ["firefox", "chrome", "chromium", "brave", "edge"]: ChipBtn {
+                                        label: br;
+                                        active: YtEngine.cookies-browser == br;
+                                        clicked => { YtEngine.cookies-browser = br; }
+                                    }
+                                }
+                                if YtEngine.cookies-mode == "file": HorizontalLayout {
+                                    spacing: 6px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: YtEngine.cookies-file == "" ? "No file selected" : YtEngine.cookies-file;
+                                        color: Palette.subtext;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                    ChipBtn { label: "Browse…"; clicked => { Logic.pick-cookies-file(); } }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: "Proxy:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    border-radius: 6px;
+                                    background: Palette.base;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    clip: true;
+                                    TextInput { x: 8px; width: parent.width - 16px; height: 100%; text <=> YtEngine.proxy; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                                }
+                                Text { text: "Speed cap:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                Rectangle {
+                                    width: 72px;
+                                    height: 30px;
+                                    border-radius: 6px;
+                                    background: Palette.base;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    clip: true;
+                                    TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> YtEngine.rate-limit; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text { text: "Jobs:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                for jn in [1, 2, 3]: ChipBtn { label: "\{jn}"; active: YtEngine.concurrent-jobs == jn; clicked => { YtEngine.concurrent-jobs = jn; } }
+                                Text { text: "Frags (-N):"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                for fn in [1, 4, 8]: ChipBtn { label: "\{fn}"; active: YtEngine.concurrent-fragments == fn; clicked => { YtEngine.concurrent-fragments = fn; } }
+                                CheckRow { label: "aria2c"; checked: YtEngine.use-aria2; toggled => { YtEngine.use-aria2 = !YtEngine.use-aria2; } }
+                            }
+
+                            Text { text: "Filenames & Archive"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: "Template:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    border-radius: 6px;
+                                    background: Palette.base;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    clip: true;
+                                    TextInput { x: 8px; width: parent.width - 16px; height: 100%; text <=> YtEngine.filename-template; color: Palette.text; font-size: 11px; vertical-alignment: center; }
+                                }
+                                ChipBtn { label: "Default"; clicked => { YtEngine.filename-template = "%(title).150B [%(id)s].%(ext)s"; } }
+                                ChipBtn { label: "Channel/Date"; clicked => { YtEngine.filename-template = "%(uploader)s/%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"; } }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                CheckRow { label: "Skip downloaded (archive)"; checked: YtEngine.use-archive; toggled => { YtEngine.use-archive = !YtEngine.use-archive; } }
+                                CheckRow { label: "ASCII-safe names"; checked: YtEngine.restrict-filenames; toggled => { YtEngine.restrict-filenames = !YtEngine.restrict-filenames; } }
+                                CheckRow { label: "Delete .part on cancel"; checked: YtEngine.delete-part-on-cancel; toggled => { YtEngine.delete-part-on-cancel = !YtEngine.delete-part-on-cancel; } }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: "SponsorBlock cats:"; color: Palette.subtext; font-size: 11px; vertical-alignment: center; }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 30px;
+                                    border-radius: 6px;
+                                    background: Palette.base;
+                                    border-width: 1px;
+                                    border-color: Palette.line;
+                                    clip: true;
+                                    TextInput { x: 8px; width: parent.width - 16px; height: 100%; text <=> YtEngine.sponsorblock-cats; color: Palette.text; font-size: 11px; vertical-alignment: center; }
+                                }
+                                PrimaryButton { label: "Save Settings"; height: 32px; pad: 14px; clicked => { Logic.save-yt-settings(); } }
+                            }
+                        }
+                        }
+                    }
+
+                    // ---------------- TAB 5: SETUP & UPDATE ----------------
+                    if Download.tab == "setup": VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ChipBtn {
+                                label: YtEngine.checking ? "Checking…" : "Check Setup";
+                                enabled: !YtEngine.checking;
+                                active: true;
+                                clicked => { Logic.run-setup-check(false); }
+                            }
+                            ChipBtn {
+                                label: YtEngine.checking ? "Testing…" : "Run Live Smoke Test";
+                                enabled: !YtEngine.checking;
+                                clicked => { Logic.run-setup-check(true); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: "Channel:"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                            for ch in ["stable", "nightly"]: ChipBtn {
+                                label: ch;
+                                active: YtEngine.update-channel == ch;
+                                clicked => { YtEngine.update-channel = ch; }
+                            }
+                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: 8px;
+                            background: Palette.base;
+                            border-width: 1px;
+                            border-color: Palette.line;
+                            Text {
+                                x: 12px;
+                                y: 12px;
+                                width: parent.width - 24px;
+                                text: YtEngine.setup-report == "" ? "Click 'Check Setup' to inspect yt-dlp, ffmpeg, ffprobe, JS runtime, and yt-dlp-ejs." : YtEngine.setup-report;
+                                color: Palette.text;
+                                font-size: 11.5px;
+                                font-family: "monospace";
+                                wrap: word-wrap;
+                            }
+                        }
+                        if YtEngine.setup-status != "": Text {
+                            text: YtEngine.setup-status;
+                            color: Palette.subtext;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ChipBtn {
+                                label: YtEngine.updating ? "Updating…" : "Update yt-dlp";
+                                enabled: !YtEngine.updating;
+                                active: true;
+                                clicked => { Logic.update-ytdlp(); }
+                            }
+                            ChipBtn {
+                                label: YtEngine.updating ? "Installing…" : (YtEngine.is-managed ? "Reinstall Managed Binary" : "Install Managed Binary (SHA-256)");
+                                enabled: !YtEngine.updating;
+                                clicked => { Logic.install-managed-ytdlp(); }
+                            }
+                            if YtEngine.is-managed: ChipBtn {
+                                label: "Use System yt-dlp";
+                                enabled: !YtEngine.updating;
+                                clicked => { Logic.remove-managed-ytdlp(); }
+                            }
+                        }
+                    }
+
+                    // Shared footer for Download dialog
                     HorizontalLayout {
                         spacing: 10px;
                         alignment: end;
-                        if !App.busy: GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
-                        PrimaryButton {
-                            label: App.busy ? "Cancel" : "Download";
-                            clicked => { if (App.busy) { Logic.cancel-task(); } else { Logic.start-download(); } }
+                        GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+                        if Download.tab == "new": ChipBtn {
+                            label: "Add to Queue";
+                            btn-height: 40px;
+                            pad: 16px;
+                            clicked => { Logic.enqueue-download(); }
+                        }
+                        if Download.tab == "new": PrimaryButton {
+                            label: "Download & View Queue";
+                            clicked => { Logic.start-download(); }
                         }
                     }
                 }

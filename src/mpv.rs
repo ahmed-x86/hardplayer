@@ -43,7 +43,64 @@ const MPV_RENDER_PARAM_SW_POINTER: c_int = 20;
 
 const MPV_RENDER_UPDATE_FRAME: u64 = 1;
 
+const MPV_EVENT_NONE: c_int = 0;
+const MPV_EVENT_SHUTDOWN: c_int = 1;
+const MPV_EVENT_LOG_MESSAGE: c_int = 2;
+const MPV_EVENT_START_FILE: c_int = 6;
+const MPV_EVENT_END_FILE: c_int = 7;
+const MPV_EVENT_FILE_LOADED: c_int = 8;
+
+/// `mpv_end_file_reason::MPV_END_FILE_REASON_ERROR`
+const MPV_END_FILE_REASON_ERROR: c_int = 4;
+
+/// `mpv_event` from `client.h`.
+#[allow(dead_code)]
+#[repr(C)]
+struct MpvEventRaw {
+    event_id: c_int,
+    error: c_int,
+    reply_userdata: u64,
+    data: *mut c_void,
+}
+
+/// `mpv_event_end_file` from `client.h`.
+#[allow(dead_code)]
+#[repr(C)]
+struct MpvEventEndFile {
+    reason: c_int,
+    error: c_int,
+    playlist_entry_id: i64,
+    playlist_insert_id: i64,
+    playlist_insert_num_entries: c_int,
+}
+
+/// `mpv_event_log_message` from `client.h`.
+#[allow(dead_code)]
+#[repr(C)]
+struct MpvEventLogMessage {
+    prefix: *const c_char,
+    level: *const c_char,
+    text: *const c_char,
+    log_level: c_int,
+}
+
+/// Events HardPlayer cares about, already converted to owned Rust values.
+#[derive(Debug, Clone)]
+pub enum MpvEvent {
+    /// A log line from mpv or one of its scripts (the ytdl hook reports yt-dlp failures here).
+    Log { prefix: String, text: String },
+    StartFile,
+    FileLoaded,
+    /// Playback of the current file ended.  `failed` is true when mpv could not open or play it.
+    EndFile { failed: bool, message: String },
+    Shutdown,
+}
+
 unsafe extern "C" {
+    fn mpv_wait_event(ctx: *mut MpvHandle, timeout: f64) -> *mut MpvEventRaw;
+    fn mpv_request_log_messages(ctx: *mut MpvHandle, min_level: *const c_char) -> c_int;
+    fn mpv_error_string(error: c_int) -> *const c_char;
+
     fn mpv_create() -> *mut MpvHandle;
     fn mpv_initialize(ctx: *mut MpvHandle) -> c_int;
     fn mpv_terminate_destroy(ctx: *mut MpvHandle);
@@ -66,6 +123,14 @@ unsafe extern "C" {
 
 fn cstring(value: &str) -> CString {
     CString::new(value.replace('\0', "")).unwrap_or_default()
+}
+
+fn error_string(code: c_int) -> String {
+    let raw = unsafe { mpv_error_string(code) };
+    if raw.is_null() {
+        return format!("mpv error {code}");
+    }
+    unsafe { CStr::from_ptr(raw) }.to_string_lossy().into_owned()
 }
 
 /// Safe-ish wrapper around an `mpv_handle`.  libmpv's client API is thread-safe.
@@ -91,7 +156,69 @@ impl Mpv {
             return Err(error);
         }
         mpv.set_property("pause", "yes");
+        // Without this, a failing yt-dlp is completely silent: the hook logs the
+        // reason at "error"/"warn" level and nothing else tells the UI that loading failed.
+        let level = cstring("warn");
+        unsafe {
+            mpv_request_log_messages(mpv.handle, level.as_ptr());
+        }
         Ok(mpv)
+    }
+
+    /// Drain pending mpv events.  Must only be called from one thread (the UI thread);
+    /// the render thread never waits for events.
+    pub fn poll_events(&self) -> Vec<MpvEvent> {
+        let mut events = Vec::new();
+        for _ in 0..128 {
+            let raw = unsafe { mpv_wait_event(self.handle, 0.0) };
+            if raw.is_null() {
+                break;
+            }
+            let event = unsafe { &*raw };
+            match event.event_id {
+                MPV_EVENT_NONE => break,
+                MPV_EVENT_SHUTDOWN => events.push(MpvEvent::Shutdown),
+                MPV_EVENT_START_FILE => events.push(MpvEvent::StartFile),
+                MPV_EVENT_FILE_LOADED => events.push(MpvEvent::FileLoaded),
+                MPV_EVENT_LOG_MESSAGE if !event.data.is_null() => {
+                    let log = unsafe { &*(event.data as *const MpvEventLogMessage) };
+                    let read = |ptr: *const c_char| -> String {
+                        if ptr.is_null() {
+                            String::new()
+                        } else {
+                            unsafe { CStr::from_ptr(ptr) }.to_string_lossy().trim().to_owned()
+                        }
+                    };
+                    events.push(MpvEvent::Log {
+                        prefix: read(log.prefix),
+                        text: read(log.text),
+                    });
+                }
+                MPV_EVENT_END_FILE if !event.data.is_null() => {
+                    let end = unsafe { &*(event.data as *const MpvEventEndFile) };
+                    let failed = end.reason == MPV_END_FILE_REASON_ERROR;
+                    events.push(MpvEvent::EndFile {
+                        failed,
+                        message: if failed { error_string(end.error) } else { String::new() },
+                    });
+                }
+                _ => {}
+            }
+        }
+        events
+    }
+
+    /// Like `set_property`, but reports mpv's error (for example an option value
+    /// that failed to parse) instead of silently ignoring it.
+    pub fn set_property_checked(&self, name: &str, value: &str) -> Result<(), String> {
+        let c_name = cstring(name);
+        let c_value = cstring(value);
+        let rc = unsafe { mpv_set_property_string(self.handle, c_name.as_ptr(), c_value.as_ptr()) };
+        if rc < 0 {
+            Err(format!("{name}: {}", error_string(rc)))
+        } else {
+            Ok(())
+        }
     }
 
     /// Configure options that must be applied before `mpv_initialize`.
@@ -126,7 +253,9 @@ impl Mpv {
             ("sub-use-margins", "yes"),
             ("sub-align-y", "bottom"),
             ("ytdl", "yes"),
-            ("ytdl-raw-options", "write-sub=,write-auto-sub=,sub-langs=all"),
+            // `%len%value` escapes the comma inside sub-langs; a bare comma here made
+            // mpv reject the whole list (see `youtube::mpv_kv`).
+            ("ytdl-raw-options", "ignore-config=,write-subs=,write-auto-subs=,sub-langs=%7%en.*,ar"),
             ("slang", "ar,en"),
         ];
         for (name, value) in options {

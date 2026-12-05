@@ -10,6 +10,7 @@ mod convert;
 mod mpv;
 mod mpris;
 mod youtube;
+mod yt_manager;
 
 slint::include_modules!();
 
@@ -91,7 +92,10 @@ fn parse_cli() -> Cli {
             }
             "-quality" | "--quality" => {
                 if let Some(value) = args.next() {
-                    if matches!(value.as_str(), "best" | "1080p" | "720p" | "480p" | "audio") {
+                    if matches!(
+                        value.as_str(),
+                        "best" | "2160p" | "1440p" | "1080p" | "720p" | "480p" | "360p" | "audio"
+                    ) {
                         cli.quality = Some(value);
                     }
                 }

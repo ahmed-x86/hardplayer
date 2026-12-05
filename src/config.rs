@@ -15,6 +15,14 @@ pub fn config_dir() -> PathBuf {
     home().join(".config").join("hardplayer")
 }
 
+pub fn data_dir() -> PathBuf {
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(xdg).join("hardplayer")
+    } else {
+        home().join(".local").join("share").join("hardplayer")
+    }
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
@@ -246,6 +254,160 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
     zenity(&["--file-selection", "--directory", &format!("--title={title}")]).map(PathBuf::from)
 }
 
+pub fn pick_filtered_file(title: &str, filter: &str) -> Option<PathBuf> {
+    let title_arg = format!("--title={title}");
+    let filter_arg = format!("--file-filter={filter}");
+    zenity(&[
+        "--file-selection",
+        title_arg.as_str(),
+        filter_arg.as_str(),
+        "--file-filter=All files | *",
+    ])
+    .map(PathBuf::from)
+}
+
+/// Open a file or directory with the desktop's default opener (`xdg-open`).
+pub fn open_in_os(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("Path does not exist: {}", path.display()));
+    }
+    Command::new("xdg-open")
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not launch xdg-open: {e}"))
+}
+
+/// Open the parent folder of `path` (or `path` itself if it is a directory).
+pub fn open_folder_of(path: &Path) -> Result<(), String> {
+    let target = if path.is_dir() {
+        path
+    } else {
+        path.parent().unwrap_or(path)
+    };
+    open_in_os(target)
+}
+
+/// Copy text to the system clipboard (Wayland `wl-copy`, X11 `xclip` / `xsel`).
+pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let candidates: &[(&str, &[&str])] = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        &[
+            ("wl-copy", &[]),
+            ("xclip", &["-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--input"]),
+        ]
+    } else {
+        &[
+            ("xclip", &["-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--input"]),
+            ("wl-copy", &[]),
+        ]
+    };
+
+    for (bin, args) in candidates {
+        if let Ok(mut child) = Command::new(bin)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            if let Ok(status) = child.wait() {
+                if status.success() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Err("No clipboard utility found (install wl-clipboard or xclip)".to_owned())
+}
+
+/// Read text from the system clipboard (`wl-paste`, `xclip`, `xsel`).
+pub fn paste_from_clipboard() -> Option<String> {
+    let candidates: &[(&str, &[&str])] = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        &[
+            ("wl-paste", &["--no-newline"]),
+            ("xclip", &["-selection", "clipboard", "-o"]),
+            ("xsel", &["--clipboard", "--output"]),
+        ]
+    } else {
+        &[
+            ("xclip", &["-selection", "clipboard", "-o"]),
+            ("xsel", &["--clipboard", "--output"]),
+            ("wl-paste", &["--no-newline"]),
+        ]
+    };
+    for (bin, args) in candidates {
+        if let Some(out) = run(bin, args) {
+            let trimmed = out.trim().to_owned();
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+    }
+    None
+}
+
+/// Return free bytes available on the filesystem hosting `dir`.
+pub fn available_disk_bytes(dir: &Path) -> Option<u64> {
+    let target = if dir.exists() {
+        dir
+    } else {
+        dir.parent().filter(|p| p.exists())?
+    };
+    let out = Command::new("df")
+        .args(["-B1", "--output=avail"])
+        .arg(target)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .last()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+}
+
+pub fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.2} GB", b / GB)
+    } else if b >= MB {
+        format!("{:.1} MB", b / MB)
+    } else if b >= KB {
+        format!("{:.0} KB", b / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+pub fn format_speed(bps: f64) -> String {
+    if !bps.is_finite() || bps <= 0.0 {
+        return "—".to_owned();
+    }
+    format!("{}/s", format_bytes(bps as u64))
+}
+
+pub fn unix_timestamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 /// Files in the same folder as `file`, in the same order as the Python version.
 pub fn scan_folder(file: &Path) -> Vec<PathBuf> {
     let Some(folder) = file.parent() else {
@@ -292,13 +454,23 @@ pub fn ffmpeg_version() -> String {
             text.push_str(line);
         }
     }
+    let ytdlp = crate::youtube::ytdlp_bin();
+    let ytdlp_ver = Command::new(&ytdlp)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
     text.push_str(&format!(
-        "\n\nyt-dlp: {}",
-        if Command::new("yt-dlp").arg("--version").output().is_ok() {
-            "available"
-        } else {
-            "missing"
-        }
+        "\n\nyt-dlp: {} ({})",
+        ytdlp_ver.as_deref().unwrap_or("missing"),
+        ytdlp.display()
+    ));
+    let js = crate::youtube::detect_js_runtime();
+    text.push_str(&format!(
+        "\nJS runtime: {}",
+        js.map(|(n, v)| format!("{n} {v}"))
+            .unwrap_or_else(|| "none detected".to_owned())
     ));
     text
 }
