@@ -1,0 +1,44 @@
+// HardPlayer UI — HardwareMenu — Hardware pill dropdown + Default Backend flyout
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Metrics } from "../theme/metrics.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { Dropdown } from "../components/dropdown.slint";
+import { FlyoutRow } from "../components/flyout-row.slint";
+import { MenuRow } from "../components/menu-row.slint";
+import { MenuSeparator } from "../components/menu-separator.slint";
+
+
+export component HardwareMenu inherits Rectangle {
+    in-out property <string> menu;
+    in-out property <string> menu-sub;
+    background: transparent;
+
+    // ---------------- Hardware menu (one row -> flyout) ----------------
+    if root.menu == "hardware": Dropdown {
+        x: Metrics.hw-x;
+        y: 58px;
+        FlyoutRow {
+            label: "Default Backend";
+            active: root.menu-sub == "backend";
+            entered => { root.menu-sub = "backend"; }
+        }
+    }
+    if root.menu == "hardware" && root.menu-sub == "backend": Dropdown {
+        x: Metrics.hw-x + 274px;
+        y: 58px + 6px;
+        for entry in App.hw-options: MenuRow {
+            label: entry.label;
+            value: entry.value;
+            checked: entry.checked;
+            activated(v) => { Logic.set-hwdec(v); root.menu = ""; }
+        }
+        MenuSeparator { }
+        MenuRow {
+            label: "Reset Default";
+            value: "__reset";
+            activated(v) => { Logic.reset-hwdec(); root.menu = ""; }
+        }
+    }
+}

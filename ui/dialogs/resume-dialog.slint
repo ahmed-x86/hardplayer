@@ -1,0 +1,40 @@
+// HardPlayer UI — ResumeDialog — continue-from-saved-position prompt
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { GhostButton } from "../components/ghost-button.slint";
+import { PrimaryButton } from "../components/primary-button.slint";
+
+export component ResumeDialog inherits VerticalLayout {
+    spacing: 18px;
+    alignment: center;
+    Text {
+        text: App.dialog-message;
+        color: Palette.text;
+        font-size: 14px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: "Saved position \{App.resume-time}";
+        color: Palette.accent;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: center;
+        GhostButton {
+            label: "Start over";
+            clicked => { Logic.dialog-confirm("resume", "restart"); }
+        }
+        PrimaryButton {
+            label: "Continue at \{App.resume-time}";
+            pad: 20px;
+            clicked => { Logic.dialog-confirm("resume", "continue"); }
+        }
+    }
+}

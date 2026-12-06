@@ -1,0 +1,290 @@
+// HardPlayer UI — DownloadNewTab — URL, probe results, quality/advanced options (tab: new)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Download } from "../globals/download.slint";
+import { YtEngine } from "../globals/yt-engine.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+import { CheckRow } from "../components/check-row.slint";
+import { ProgressBar } from "../components/progress-bar.slint";
+
+export component DownloadNewTab inherits ScrollView {
+    vertical-stretch: 1;
+    preferred-height: dl-new-col.preferred-height + 14px;
+    // The content is exactly as wide as the visible area, so nothing can
+    // spill over the right edge or get centred inside a wider viewport.
+    viewport-width: self.width - 16px;
+    viewport-height: dl-new-col.preferred-height + 8px;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.viewport-width;
+        height: root.viewport-height;
+    dl-new-col := VerticalLayout {
+        spacing: 9px;
+
+        Text { text: "URL (single video, playlist, channel, or multi-site link)"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 38px;
+                border-radius: 8px;
+                background: Palette.base;
+                border-width: 1px;
+                border-color: dl-url-input.has-focus ? Palette.accent : Palette.line;
+                clip: true;
+                dl-url-input := TextInput {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: 100%;
+                    text <=> Download.url;
+                    color: Palette.text;
+                    font-size: 12.5px;
+                    vertical-alignment: center;
+                    accepted => { Logic.probe-download-url(); }
+                }
+            }
+            ChipBtn { label: "Paste"; btn-height: 38px; clicked => { Logic.paste-download-url(); } }
+            ChipBtn {
+                label: Download.probing ? "Checking…" : "Fetch Info";
+                enabled: !Download.probing;
+                active: true;
+                btn-height: 38px;
+                clicked => { Logic.probe-download-url(); }
+            }
+            ChipBtn { label: "Batch .txt"; btn-height: 38px; clicked => { Logic.import-batch-file(); } }
+        }
+
+        if Download.probe-title != "" || Download.probe-error != "": Rectangle {
+            border-radius: 8px;
+            background: Palette.base;
+            border-width: 1px;
+            border-color: Download.probe-error != "" ? Palette.accent : Palette.line;
+            height: probe-col.preferred-height + 16px;
+            probe-col := VerticalLayout {
+                padding: 10px;
+                spacing: 3px;
+                if Download.probe-title != "": Text {
+                    text: Download.probe-title;
+                    color: Palette.text;
+                    font-size: 12.5px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                if Download.probe-meta != "": Text {
+                    text: Download.probe-meta;
+                    color: Palette.subtext;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+                if Download.probe-error != "": Text {
+                    text: Download.probe-error;
+                    color: Palette.accent-hover;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Text { text: "Quality Preset"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+        if Download.probe-qualities.length > 0: Rectangle {
+            // Chips wrap into rows of four so none of them can leave the frame.
+            height: ceil(Download.probe-qualities.length / 4) * 36px - 6px;
+            for pq[i] in Download.probe-qualities: ChipBtn {
+                x: mod(i, 4) * ((parent.width + 6px) / 4);
+                y: floor(i / 4) * 36px;
+                width: (parent.width - 18px) / 4;
+                label: pq.size-text == "" ? pq.label : "\{pq.label} (\{pq.size-text})";
+                active: Download.quality == pq.id;
+                accent: true;
+                clicked => { Download.quality = pq.id; }
+            }
+        }
+        if Download.probe-qualities.length == 0: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for q in App.quality-options: ChipBtn {
+                label: q.label;
+                active: Download.quality == q.value;
+                accent: true;
+                clicked => { Download.quality = q.value; }
+            }
+        }
+
+        if Download.quality != "audio": HorizontalLayout {
+            spacing: 8px;
+            CheckRow {
+                label: "Works on all devices (MP4 / H.264 + AAC)";
+                checked: Download.compat-h264;
+                toggled => {
+                    Download.compat-h264 = !Download.compat-h264;
+                    if (Download.compat-h264) { Download.container = "mp4"; }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: "Container:"; color: Palette.faint; font-size: 11.5px; vertical-alignment: center; }
+            for ext in ["mp4", "mkv", "webm"]: ChipBtn {
+                label: ".\{ext}";
+                active: Download.container == ext;
+                clicked => { Download.container = ext; }
+            }
+        }
+
+        if Download.quality == "audio": VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text { text: "Format:"; color: Palette.faint; font-size: 11.5px; vertical-alignment: center; }
+                for fmt in ["mp3", "m4a", "opus", "flac", "wav", "best"]: ChipBtn {
+                    label: fmt;
+                    active: Download.audio-format == fmt;
+                    clicked => { Download.audio-format = fmt; }
+                }
+            }
+            if Download.audio-format == "mp3" || Download.audio-format == "m4a" || Download.audio-format == "opus": HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text { text: "Bitrate:"; color: Palette.faint; font-size: 11.5px; vertical-alignment: center; }
+                for aq in ["0", "320K", "192K", "128K"]: ChipBtn {
+                    label: aq == "0" ? "Best" : aq;
+                    active: Download.audio-quality == aq;
+                    clicked => { Download.audio-quality = aq; }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            CheckRow { label: "Subtitles"; checked: Download.subs; toggled => { Download.subs = !Download.subs; } }
+            CheckRow { label: "Thumbnail"; checked: Download.thumb; toggled => { Download.thumb = !Download.thumb; } }
+            CheckRow { label: "Chapters"; checked: Download.chapters; toggled => { Download.chapters = !Download.chapters; } }
+            CheckRow { label: "Embed Tags"; checked: Download.metadata; toggled => { Download.metadata = !Download.metadata; } }
+            CheckRow { label: ".info.json"; checked: Download.info-json; toggled => { Download.info-json = !Download.info-json; } }
+        }
+
+        // Toggle for Playlist / SponsorBlock / Clip / Live options
+        HorizontalLayout {
+            spacing: 8px;
+            ChipBtn {
+                label: Download.show-advanced ? "Hide Clip / Playlist / SponsorBlock" : "Playlist · Clip · SponsorBlock · Live…";
+                active: Download.show-advanced;
+                clicked => { Download.show-advanced = !Download.show-advanced; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: "Save to: \{YtEngine.download-dir-display}";
+                color: Palette.faint;
+                font-size: 10.5px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if Download.show-advanced: Rectangle {
+            border-radius: 8px;
+            background: Palette.base;
+            border-width: 1px;
+            border-color: Palette.line;
+            height: adv-col.preferred-height + 16px;
+            adv-col := VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    CheckRow { label: "Download whole playlist"; checked: Download.is-playlist; toggled => { Download.is-playlist = !Download.is-playlist; } }
+                    Text { text: "Items (e.g. 1-5,8):"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                    Rectangle {
+                        width: 110px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: Palette.surface0;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        clip: true;
+                        TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> Download.playlist-items; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                    }
+                    CheckRow { label: "Split chapters"; checked: Download.split-chapters; toggled => { Download.split-chapters = !Download.split-chapters; } }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Clip range (10:15-12:30):"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                    Rectangle {
+                        width: 130px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: Palette.surface0;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        clip: true;
+                        TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> Download.clip-range; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                    }
+                    CheckRow { label: "Exact cuts"; checked: Download.exact-cuts; toggled => { Download.exact-cuts = !Download.exact-cuts; } }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "SponsorBlock:"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                    for sb in ["off", "mark", "remove"]: ChipBtn {
+                        label: sb == "off" ? "Off" : (sb == "mark" ? "Mark Chapters" : "Cut Sponsors");
+                        active: Download.sponsorblock == sb;
+                        clicked => { Download.sponsorblock = sb; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    CheckRow { label: "Live from start"; checked: Download.live-from-start; toggled => { Download.live-from-start = !Download.live-from-start; } }
+                    CheckRow { label: "Wait if upcoming"; checked: Download.wait-for-live; toggled => { Download.wait-for-live = !Download.wait-for-live; } }
+                    CheckRow { label: "MPEG-TS live"; checked: Download.hls-mpegts; toggled => { Download.hls-mpegts = !Download.hls-mpegts; } }
+                }
+
+                if Download.subs: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Sub langs:"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+                    Rectangle {
+                        width: 120px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: Palette.surface0;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        clip: true;
+                        TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> Download.sub-langs; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+                    }
+                    CheckRow { label: "Embed subs into video"; checked: Download.embed-subs; toggled => { Download.embed-subs = !Download.embed-subs; } }
+                }
+            }
+        }
+
+        ProgressBar { value: Download.progress; }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: Download.status;
+                color: Palette.subtext;
+                font-size: 11px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            if Download.last-output-path != "": HorizontalLayout {
+                spacing: 6px;
+                ChipBtn { label: "Open File"; clicked => { Logic.open-last-downloaded(false); } }
+                ChipBtn { label: "Open Folder"; clicked => { Logic.open-last-downloaded(true); } }
+            }
+        }
+        Text {
+            text: "Download only content you have the right to save. Respect copyright and site terms.";
+            color: Palette.faint;
+            font-size: 10px;
+        }
+    }
+    }
+}

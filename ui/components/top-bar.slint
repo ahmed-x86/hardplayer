@@ -1,0 +1,88 @@
+// HardPlayer UI — TopBar — wordmark, section pills, playlist toggle
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Metrics } from "../theme/metrics.slint";
+import { App } from "../globals/app.slint";
+import { Icon } from "./icon.slint";
+import { NavPill } from "./nav-pill.slint";
+export component TopBar inherits Rectangle {
+    in-out property <string> menu;
+    in property <bool> full-screen: false;
+    callback toggle-playlist();
+
+    height: 50px;
+    background: root.full-screen
+        ? @linear-gradient(180deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0))
+        : Palette.crust;
+    border-width: root.full-screen ? 0 : 1px;
+    border-color: Palette.line;
+
+    Text {
+        x: Metrics.logo-x;
+        width: Metrics.logo-w;
+        height: 100%;
+        text: "HARDPLAYER";
+        color: Palette.text;
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 1.4px;
+        vertical-alignment: center;
+    }
+
+    hw-btn := NavPill {
+        x: Metrics.hw-x;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.pill-h-w;
+        label: "Hardware";
+        selected: root.menu == "hardware";
+        clicked => { root.menu = root.menu == "hardware" ? "" : "hardware"; }
+    }
+    yt-btn := NavPill {
+        x: Metrics.yt-x;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.pill-y-w;
+        label: "YouTube";
+        selected: root.menu == "youtube";
+        clicked => { root.menu = root.menu == "youtube" ? "" : "youtube"; }
+    }
+    cv-btn := NavPill {
+        x: Metrics.cv-x;
+        y: (parent.height - self.height) / 2;
+        width: Metrics.pill-c-w;
+        label: "Converter";
+        selected: root.menu == "convert";
+        clicked => { root.menu = root.menu == "convert" ? "" : "convert"; }
+    }
+
+    Rectangle {
+        x: parent.width - 118px;
+        y: (parent.height - 32px) / 2;
+        width: 112px;
+        height: 32px;
+        border-radius: 16px;
+        background: App.playlist-open ? Palette.surface1 : (pl-touch.has-hover ? #ffffff14 : transparent);
+        animate background { duration: 100ms; }
+
+        Icon {
+            x: 12px;
+            y: (parent.height - self.height) / 2;
+            name: "playlist";
+            size: 14px;
+            ink: App.playlist-open ? Palette.text : Palette.subtext;
+        }
+        Text {
+            x: 32px;
+            text: "Playlist";
+            color: App.playlist-open ? Palette.text : Palette.subtext;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            height: 100%;
+        }
+        pl-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggle-playlist(); }
+        }
+    }
+}

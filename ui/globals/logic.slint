@@ -1,0 +1,67 @@
+// HardPlayer UI — global Logic — every callback into Rust (install() in src/app.rs)
+// One element per file; see DOCS/06-ui-slint.md.
+
+export global Logic {
+    callback toggle-play();
+    callback stop();
+    callback next();
+    callback previous();
+    callback seek(float);
+    callback volume(float);
+    pure callback format-time(float) -> string;
+    callback toggle-repeat();
+    callback toggle-subtitles();
+    callback toggle-playlist();
+    callback toggle-time-display();
+    callback open-file();
+    callback open-url(string);
+    callback search(string);
+    callback search-with-options(string, int, bool);
+    callback track-selected(int);
+    callback subtitle-selected(string);
+    callback set-hwdec(string);
+    callback reset-hwdec();
+    callback set-extension(string);
+    callback set-download-dir();
+    callback reset-download-dir();
+    callback open-dialog(string);
+    callback close-dialog();
+    callback dialog-confirm(string, string);
+    callback start-download();
+    callback cancel-task();
+    callback choose-convert-input();
+    callback start-convert(string);
+    callback key-action(string, bool, bool);
+    callback open-info();
+    callback open-subtitle-menu();
+    callback video-size-changed(length, length);
+    callback startup-submit(string);
+    callback copy-to-clipboard(string);
+    callback search-result-selected(int);
+    callback search-download-result(int);
+    callback search-copy-result(int);
+
+    // Enhanced YouTube Download Center callbacks
+    callback paste-download-url();
+    callback import-batch-file();
+    callback probe-download-url();
+    callback enqueue-download();
+    callback job-pause(int);
+    callback job-resume(int);
+    callback job-cancel(int, bool);
+    callback job-retry-client(int);
+    callback job-open-file(int);
+    callback job-open-folder(int);
+    callback clear-finished-jobs();
+    callback history-open-file(int);
+    callback history-open-folder(int);
+    callback history-redownload(int);
+    callback clear-history();
+    callback save-yt-settings();
+    callback pick-cookies-file();
+    callback run-setup-check(bool);
+    callback update-ytdlp();
+    callback install-managed-ytdlp();
+    callback remove-managed-ytdlp();
+    callback open-last-downloaded(bool);
+}

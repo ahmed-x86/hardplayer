@@ -1,0 +1,32 @@
+// HardPlayer UI — global YtEngine — yt-dlp engine settings
+// One element per file; see DOCS/06-ui-slint.md.
+
+export global YtEngine {
+    in-out property <string> sub-langs: "en,ar";
+    in-out property <bool> embed-subs: true;
+    in-out property <string> sponsorblock-cats: "sponsor,selfpromo,intro,outro";
+    in-out property <string> rate-limit: "";
+    in-out property <int> concurrent-fragments: 4;
+    in-out property <int> concurrent-jobs: 2;
+    in-out property <int> retries: 10;
+    in-out property <string> proxy: "";
+    in-out property <string> cookies-mode: "none";
+    in-out property <string> cookies-browser: "firefox";
+    in-out property <string> cookies-file: "";
+    in-out property <string> player-client: "auto";
+    in-out property <string> js-runtime: "auto";
+    in-out property <bool> remote-ejs: true;
+    in-out property <bool> restrict-filenames: false;
+    in-out property <bool> use-archive: false;
+    in-out property <bool> delete-part-on-cancel: true;
+    in-out property <string> filename-template: "%(title).150B [%(id)s].%(ext)s";
+    in-out property <string> update-channel: "stable";
+    in-out property <bool> use-aria2: false;
+    in-out property <string> download-dir-display: "";
+
+    in-out property <bool> checking: false;
+    in-out property <bool> updating: false;
+    in-out property <bool> is-managed: false;
+    in-out property <string> setup-report: "";
+    in-out property <string> setup-status: "";
+}

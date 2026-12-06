@@ -1,0 +1,21 @@
+// HardPlayer UI — Dropdown — floating menu panel frame
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+export component Dropdown inherits Rectangle {
+    width: 272px;
+    height: inner.preferred-height + 12px;
+    background: Palette.mantle;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 26px;
+    drop-shadow-color: #000000a0;
+    drop-shadow-offset-y: 6px;
+
+    inner := VerticalLayout {
+        padding: 6px;
+        spacing: 1px;
+        @children
+    }
+}

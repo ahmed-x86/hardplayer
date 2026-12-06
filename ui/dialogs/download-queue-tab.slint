@@ -1,0 +1,122 @@
+// HardPlayer UI — DownloadQueueTab — job queue with per-job actions (tab: queue)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ListView } from "std-widgets.slint";
+import { Palette } from "../theme/palette.slint";
+import { Download } from "../globals/download.slint";
+import { YtEngine } from "../globals/yt-engine.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+import { ProgressBar } from "../components/progress-bar.slint";
+
+export component DownloadQueueTab inherits VerticalLayout {
+    vertical-stretch: 1;
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: Download.queue-items.length == 0 ? "Queue is empty" : "\{Download.queue-items.length} item(s) in queue";
+            color: Palette.subtext;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        ChipBtn { label: "Clear Finished"; clicked => { Logic.clear-finished-jobs(); } }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Palette.base;
+        border-radius: 9px;
+        border-width: 1px;
+        border-color: Palette.line;
+        clip: true;
+        ListView {
+            for job in Download.queue-items: Rectangle {
+                height: Download.expanded-error-id == job.id && job.error-raw != "" ? 148px : 78px;
+                border-width: 1px;
+                border-color: Palette.line;
+                background: Palette.mantle;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 5px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: job.title;
+                            color: Palette.text;
+                            font-size: 12px;
+                            font-weight: 700;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "[\{job.preset}] \{job.status}";
+                            color: job.status == "failed" ? Palette.accent-hover : (job.status == "completed" ? #6be38c : Palette.subtext);
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    ProgressBar { value: job.progress; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: job.status-line;
+                            color: Palette.subtext;
+                            font-size: 10.5px;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        if job.status == "downloading" || job.status == "postprocessing": HorizontalLayout {
+                            spacing: 4px;
+                            ChipBtn { label: "Pause"; btn-height: 24px; pad: 8px; clicked => { Logic.job-pause(job.id); } }
+                            ChipBtn { label: "Cancel"; btn-height: 24px; pad: 8px; clicked => { Logic.job-cancel(job.id, YtEngine.delete-part-on-cancel); } }
+                        }
+                        if job.status == "queued": ChipBtn {
+                            label: "Cancel"; btn-height: 24px; pad: 8px;
+                            clicked => { Logic.job-cancel(job.id, false); }
+                        }
+                        if job.status == "paused" || job.status == "canceled": HorizontalLayout {
+                            spacing: 4px;
+                            ChipBtn { label: "Resume"; active: true; btn-height: 24px; pad: 8px; clicked => { Logic.job-resume(job.id); } }
+                            ChipBtn { label: "Delete .part"; btn-height: 24px; pad: 8px; clicked => { Logic.job-cancel(job.id, true); } }
+                        }
+                        if job.status == "failed": HorizontalLayout {
+                            spacing: 4px;
+                            ChipBtn { label: "Retry"; active: true; btn-height: 24px; pad: 8px; clicked => { Logic.job-resume(job.id); } }
+                            if job.can-retry-client: ChipBtn {
+                                label: "Next Client"; btn-height: 24px; pad: 8px;
+                                clicked => { Logic.job-retry-client(job.id); }
+                            }
+                            if job.error-raw != "": ChipBtn {
+                                label: Download.expanded-error-id == job.id ? "Hide Log" : "Details";
+                                btn-height: 24px; pad: 8px;
+                                clicked => { Download.expanded-error-id = Download.expanded-error-id == job.id ? -1 : job.id; }
+                            }
+                        }
+                        if job.status == "completed" && job.has-output: HorizontalLayout {
+                            spacing: 4px;
+                            ChipBtn { label: "Open"; btn-height: 24px; pad: 8px; clicked => { Logic.job-open-file(job.id); } }
+                            ChipBtn { label: "Folder"; btn-height: 24px; pad: 8px; clicked => { Logic.job-open-folder(job.id); } }
+                        }
+                    }
+                    if Download.expanded-error-id == job.id && job.error-raw != "": HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: job.error-raw;
+                            color: Palette.faint;
+                            font-size: 10px;
+                            font-family: "monospace";
+                            wrap: word-wrap;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        ChipBtn { label: "Copy Log"; btn-height: 24px; pad: 8px; clicked => { Logic.copy-to-clipboard(job.error-raw); } }
+                    }
+                }
+            }
+        }
+    }
+}

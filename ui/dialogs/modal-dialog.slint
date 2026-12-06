@@ -1,0 +1,39 @@
+// HardPlayer UI — ModalDialog — dim scrim + DialogShell sizing, hosts the active dialog body
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { App } from "../globals/app.slint";
+import { Download } from "../globals/download.slint";
+import { Logic } from "../globals/logic.slint";
+import { DialogShell } from "../components/dialog-shell.slint";
+import { HwdecDialog } from "./hwdec-dialog.slint";
+import { QualityDialog } from "./quality-dialog.slint";
+import { ResumeDialog } from "./resume-dialog.slint";
+import { UrlDialog } from "./url-dialog.slint";
+import { SearchDialog } from "./search-dialog.slint";
+import { DownloadDialog } from "./download-dialog.slint";
+import { ConvertDialog } from "./convert-dialog.slint";
+import { InfoDialog } from "./info-dialog.slint";
+
+export component ModalDialog inherits Rectangle {
+    background: rgba(0, 0, 0, 0.66);
+
+    DialogShell {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        heading: App.dialog-title;
+        panel-width: App.dialog == "download" ? min(parent.width - 40px, 760px) : (App.dialog == "search" ? min(parent.width - 40px, 640px) : 560px);
+        panel-height: (App.dialog == "quality" || App.dialog == "hwdec") ? 400px : App.dialog == "download" ? min(parent.height - 32px, 640px) : (App.dialog == "convert" ? 460px : (App.dialog == "search" ? min(parent.height - 40px, 560px) : (App.dialog == "info" ? 440px : 280px)));
+        auto-height: App.dialog == "download" && (Download.tab == "new" || Download.tab == "settings");
+        closable: App.dialog == "download" || !App.busy;
+        close => { Logic.close-dialog(); }
+
+        if App.dialog == "hwdec": HwdecDialog { }
+        if App.dialog == "quality": QualityDialog { }
+        if App.dialog == "resume": ResumeDialog { }
+        if App.dialog == "url": UrlDialog { }
+        if App.dialog == "search": SearchDialog { }
+        if App.dialog == "download": DownloadDialog { }
+        if App.dialog == "convert": ConvertDialog { }
+        if App.dialog == "info": InfoDialog { }
+    }
+}

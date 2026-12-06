@@ -1,0 +1,32 @@
+// HardPlayer UI — IconBtn — round icon button
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Icon } from "./icon.slint";
+export component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <length> dim: 36px;
+    in property <length> icon-size: 18px;
+    callback clicked();
+
+    width: root.dim;
+    height: root.dim;
+    border-radius: self.width / 2;
+    background: touch.pressed ? Palette.surface2 : (touch.has-hover ? Palette.surface1 : transparent);
+    opacity: root.enabled ? 1 : 0.35;
+    animate background { duration: 100ms; }
+
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon;
+        size: root.icon-size;
+        ink: root.active ? Palette.accent : Palette.text;
+    }
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}

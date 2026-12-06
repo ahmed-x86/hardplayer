@@ -1,0 +1,84 @@
+// HardPlayer UI — ConvertDialog — ffmpeg converter body
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Convert } from "../globals/convert.slint";
+import { Logic } from "../globals/logic.slint";
+import { GhostButton } from "../components/ghost-button.slint";
+import { PrimaryButton } from "../components/primary-button.slint";
+import { ProgressBar } from "../components/progress-bar.slint";
+
+export component ConvertDialog inherits VerticalLayout {
+    spacing: 10px;
+    Text { text: "Target: \{Convert.mode}"; color: Palette.accent; font-size: 14px; font-weight: 700; }
+    Text { text: "Input file"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+    Rectangle {
+        height: 40px;
+        border-radius: 8px;
+        background: Palette.base;
+        border-width: 1px;
+        border-color: Palette.line;
+        Text {
+            x: 12px;
+            width: parent.width - 108px;
+            text: Convert.input == "" ? "No file selected" : Convert.input;
+            color: Convert.input == "" ? Palette.faint : Palette.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            x: parent.width - 92px;
+            y: 5px;
+            width: 82px;
+            height: 30px;
+            border-radius: 6px;
+            background: browse-ta.has-hover ? Palette.surface1 : Palette.surface0;
+            Text { text: "Browse…"; color: Palette.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            browse-ta := TouchArea { mouse-cursor: pointer; clicked => { Logic.choose-convert-input(); } }
+        }
+    }
+    Text { text: "Encoder"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+    HorizontalLayout {
+        spacing: 8px;
+        for enc in ["By CPU", "By CUDA", "By NVENC"]: Rectangle {
+            height: 36px;
+            border-radius: 8px;
+            background: et.has-hover ? Palette.surface1 : Palette.surface0;
+            border-width: 1px;
+            border-color: Palette.line;
+            Text { text: enc; color: Palette.text; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            et := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { Logic.start-convert(enc); }
+            }
+        }
+    }
+    Text {
+        text: "Image, audio and mute modes ignore the encoder choice.";
+        color: Palette.faint;
+        font-size: 10px;
+    }
+    ProgressBar { value: Convert.progress; }
+    Text {
+        text: Convert.status;
+        color: Palette.subtext;
+        font-size: 11px;
+        height: 60px;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        if !App.busy: GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+        PrimaryButton {
+            label: App.busy ? "Cancel" : "Start";
+            clicked => {
+                if (App.busy) { Logic.cancel-task(); }
+                else { Logic.start-convert("By CPU"); }
+            }
+        }
+    }
+}

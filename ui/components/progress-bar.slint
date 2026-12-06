@@ -1,0 +1,32 @@
+// HardPlayer UI — ProgressBar — accent fill bar
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+export component ProgressBar inherits Rectangle {
+    in property <float> value: 0;
+    height: 8px;
+    border-radius: self.height / 2;
+    background: Palette.surface0;
+    border-width: 1px;
+    border-color: Palette.line;
+    clip: true;
+
+    Rectangle {
+        x: 0;
+        width: max(0px, parent.width * clamp(0, root.value, 1));
+        height: 100%;
+        border-radius: parent.height / 2;
+        background: Palette.accent;
+        animate width { duration: 160ms; easing: ease-out; }
+
+        // subtle top highlight so the fill reads as a polished bar
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 45%;
+            border-radius: parent.height / 2;
+            background: #ffffff24;
+        }
+    }
+}

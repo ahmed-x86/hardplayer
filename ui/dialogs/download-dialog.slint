@@ -1,0 +1,82 @@
+// HardPlayer UI — DownloadDialog — download-center shell: tab bar, active tab, shared footer
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Download } from "../globals/download.slint";
+import { YtEngine } from "../globals/yt-engine.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+import { GhostButton } from "../components/ghost-button.slint";
+import { PrimaryButton } from "../components/primary-button.slint";
+import { DownloadNewTab } from "./download-new-tab.slint";
+import { DownloadQueueTab } from "./download-queue-tab.slint";
+import { DownloadHistoryTab } from "./download-history-tab.slint";
+import { DownloadSettingsTab } from "./download-settings-tab.slint";
+import { DownloadSetupTab } from "./download-setup-tab.slint";
+
+export component DownloadDialog inherits VerticalLayout {
+    spacing: 10px;
+
+    // Tab bar
+    HorizontalLayout {
+        spacing: 6px;
+        ChipBtn {
+            label: "Download";
+            active: Download.tab == "new";
+            accent: true;
+            clicked => { Download.tab = "new"; }
+        }
+        ChipBtn {
+            label: Download.active-count > 0
+                ? "Queue (\{Download.active-count}/\{Download.queue-items.length})"
+                : "Queue (\{Download.queue-items.length})";
+            active: Download.tab == "queue";
+            accent: true;
+            clicked => { Download.tab = "queue"; }
+        }
+        ChipBtn {
+            label: "History (\{Download.history-items.length})";
+            active: Download.tab == "history";
+            accent: true;
+            clicked => { Download.tab = "history"; }
+        }
+        ChipBtn {
+            label: "Settings";
+            active: Download.tab == "settings";
+            accent: true;
+            clicked => { Download.tab = "settings"; }
+        }
+        ChipBtn {
+            label: "Setup & Update";
+            active: Download.tab == "setup";
+            accent: true;
+            clicked => {
+                Download.tab = "setup";
+                if (YtEngine.setup-report == "") { Logic.run-setup-check(false); }
+            }
+        }
+    }
+
+    if Download.tab == "new": DownloadNewTab { }
+    if Download.tab == "queue": DownloadQueueTab { }
+    if Download.tab == "history": DownloadHistoryTab { }
+    if Download.tab == "settings": DownloadSettingsTab { }
+    if Download.tab == "setup": DownloadSetupTab { }
+
+    // Shared footer for Download dialog
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+        if Download.tab == "new": ChipBtn {
+            label: "Add to Queue";
+            btn-height: 40px;
+            pad: 16px;
+            clicked => { Logic.enqueue-download(); }
+        }
+        if Download.tab == "new": PrimaryButton {
+            label: "Download & View Queue";
+            clicked => { Logic.start-download(); }
+        }
+    }
+}

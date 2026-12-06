@@ -1,0 +1,18 @@
+// HardPlayer UI — HwdecDialog — hardware-decoding picker body
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { MenuRow } from "../components/menu-row.slint";
+
+export component HwdecDialog inherits VerticalLayout {
+    spacing: 6px;
+    Text { text: App.dialog-message; color: Palette.subtext; font-size: 13px; height: 20px; }
+    for entry in App.hw-options: MenuRow {
+        label: entry.label;
+        value: entry.value;
+        checked: entry.checked;
+        activated(v) => { Logic.dialog-confirm("hwdec", v); }
+    }
+}

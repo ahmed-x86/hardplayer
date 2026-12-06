@@ -1,0 +1,23 @@
+// HardPlayer UI — InfoDialog — system/media info body
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { GhostButton } from "../components/ghost-button.slint";
+
+export component InfoDialog inherits VerticalLayout {
+    spacing: 14px;
+    Text {
+        text: App.info-text;
+        color: Palette.text;
+        font-size: 12px;
+        font-family: "monospace";
+        wrap: word-wrap;
+        vertical-stretch: 1;
+    }
+    HorizontalLayout {
+        alignment: end;
+        GhostButton { label: "Close"; clicked => { Logic.close-dialog(); } }
+    }
+}

@@ -1,0 +1,133 @@
+// HardPlayer UI — BottomBar — seek bar + transport controls over a scrim
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { IconBtn } from "./icon-btn.slint";
+import { SeekBar } from "./seek-bar.slint";
+import { VolumeControl } from "./volume-control.slint";
+export component BottomBar inherits Rectangle {
+    callback toggle-play();
+    callback seek(float);
+    callback volume(float);
+    callback open-settings();
+    callback toggle-fullscreen();
+    callback open-subtitles();
+
+    height: 86px;
+    background: @linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.9));
+
+    SeekBar {
+        x: 20px;
+        y: 10px;
+        width: parent.width - 40px;
+        height: 20px;
+        value: App.position;
+        maximum: App.duration;
+        enabled: App.has-media;
+        format-time(t) => { Logic.format-time(t); }
+        seek-requested(v) => { root.seek(v); }
+    }
+
+    // left cluster: play, next/prev, volume, time
+    Rectangle {
+        x: 16px;
+        y: 40px;
+        height: 36px;
+        width: left-row.preferred-width;
+        left-row := HorizontalLayout {
+            spacing: 2px;
+            IconBtn {
+                icon: "previous";
+                icon-size: 15px;
+                enabled: App.has-media;
+                clicked => { Logic.previous(); }
+            }
+            IconBtn {
+                icon: App.playing && !App.paused ? "pause" : "play";
+                icon-size: 17px;
+                dim: 40px;
+                enabled: App.has-media;
+                clicked => { root.toggle-play(); }
+            }
+            IconBtn {
+                icon: "next";
+                icon-size: 15px;
+                enabled: App.has-media;
+                clicked => { Logic.next(); }
+            }
+            Rectangle { width: 6px; }
+            VolumeControl {
+                changed(v) => { App.volume = v; root.volume(v); }
+            }
+            Rectangle { width: 6px; }
+            time-touch := TouchArea {
+                width: time-text.preferred-width + 4px;
+                mouse-cursor: pointer;
+                clicked => { Logic.toggle-time-display(); }
+                time-text := Text {
+                    width: 100%;
+                    height: 100%;
+                    text: App.time-label;
+                    color: time-touch.has-hover ? white : #ffffffcc;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    font-family: "monospace";
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // right cluster: subtitles, repeat, playlist, settings, fullscreen
+    Rectangle {
+        x: parent.width - right-row.preferred-width - 16px;
+        y: 40px;
+        height: 36px;
+        width: right-row.preferred-width;
+        right-row := HorizontalLayout {
+            spacing: 2px;
+            subs-btn := IconBtn {
+                icon: "subtitles";
+                icon-size: 16px;
+                active: App.subtitles-on;
+                clicked => {
+                    Logic.open-subtitle-menu();
+                    root.open-subtitles();
+                }
+            }
+            IconBtn {
+                icon: "repeat";
+                icon-size: 15px;
+                active: App.loop-mode != "None";
+                clicked => { Logic.toggle-repeat(); }
+                Text {
+                    visible: App.loop-mode == "Track";
+                    x: parent.width - 11px;
+                    y: parent.height - 13px;
+                    text: "1";
+                    color: Palette.accent;
+                    font-size: 9px;
+                    font-weight: 800;
+                }
+            }
+            IconBtn {
+                icon: "playlist";
+                icon-size: 15px;
+                active: App.playlist-open;
+                clicked => { Logic.toggle-playlist(); }
+            }
+            IconBtn {
+                icon: "settings";
+                icon-size: 16px;
+                clicked => { root.open-settings(); }
+            }
+            IconBtn {
+                icon: "fullscreen";
+                icon-size: 15px;
+                clicked => { root.toggle-fullscreen(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+// HardPlayer UI — VolumeControl — mute icon + slim slider
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Icon } from "./icon.slint";
+import { App } from "../globals/app.slint";
+export component VolumeControl inherits Rectangle {
+    callback changed(float);
+
+    width: 128px;
+    height: 32px;
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: mute-touch.has-hover ? #ffffff1a : transparent;
+        animate background { duration: 100ms; }
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            name: App.volume <= 0 ? "volume-mute" : "volume";
+            size: 16px;
+            ink: white;
+        }
+        mute-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.changed(App.volume > 0 ? 0 : 100);
+            }
+        }
+    }
+
+    out property <bool> active: slider-area.has-hover || slider-area.pressed;
+    out property <length> bar-h: root.active ? 5px : 3px;
+    out property <length> knob-d: root.active ? 11px : 0px;
+
+    Rectangle {
+        x: 36px;
+        width: parent.width - 36px;
+        y: (parent.height - root.bar-h) / 2;
+        height: root.bar-h;
+        border-radius: self.height / 2;
+        background: #ffffff38;
+        animate height { duration: 110ms; }
+    }
+    Rectangle {
+        x: 36px;
+        width: (parent.width - 36px) * clamp(App.volume / 100, 0, 1);
+        y: (parent.height - root.bar-h) / 2;
+        height: root.bar-h;
+        border-radius: self.height / 2;
+        background: white;
+        animate height { duration: 110ms; }
+    }
+    Rectangle {
+        x: 36px + (parent.width - 36px) * clamp(App.volume / 100, 0, 1) - root.knob-d / 2;
+        y: (parent.height - root.knob-d) / 2;
+        width: root.knob-d;
+        height: root.knob-d;
+        border-radius: self.height / 2;
+        background: white;
+        animate width, height { duration: 110ms; }
+    }
+    slider-area := TouchArea {
+        x: 30px;
+        width: parent.width - 30px;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                root.changed(clamp((self.mouse-x - 6px) / max(1px, self.width - 6px), 0, 1) * 100);
+            }
+        }
+    }
+}

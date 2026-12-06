@@ -1,0 +1,39 @@
+// HardPlayer UI — ChipBtn — small toggle/select chip
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+export component ChipBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    in property <bool> enabled: true;
+    in property <length> pad: 12px;
+    in property <length> btn-height: 30px;
+    callback clicked();
+
+    height: root.btn-height;
+    width: chip-txt.preferred-width + root.pad * 2;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: root.active ? Palette.accent : Palette.line;
+    background: !root.enabled
+        ? Palette.base
+        : root.active
+            ? (root.accent ? Palette.accent : Palette.accent-dim)
+            : (chip-ta.has-hover ? Palette.surface1 : Palette.surface0);
+    opacity: root.enabled ? 1 : 0.45;
+    animate background { duration: 90ms; }
+
+    chip-txt := Text {
+        text: root.label;
+        color: root.active ? white : Palette.text;
+        font-size: 11.5px;
+        font-weight: root.active ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    chip-ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}

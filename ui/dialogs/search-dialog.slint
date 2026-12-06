@@ -1,0 +1,123 @@
+// HardPlayer UI — SearchDialog — YouTube search with results list
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ListView } from "std-widgets.slint";
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+import { PrimaryButton } from "../components/primary-button.slint";
+import { IconBtn } from "../components/icon-btn.slint";
+
+export component SearchDialog inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 36px;
+            border-radius: 8px;
+            background: Palette.base;
+            border-width: 1px;
+            border-color: search-field.has-focus ? Palette.accent : Palette.line;
+            clip: true;
+            search-field := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                height: 100%;
+                text <=> App.search-query;
+                color: Palette.text;
+                font-size: 13px;
+                vertical-alignment: center;
+                accepted => { Logic.search-with-options(App.search-query, App.search-count, App.search-newest); }
+            }
+        }
+        ChipBtn {
+            label: App.search-newest ? "Newest" : "Relevant";
+            active: App.search-newest;
+            btn-height: 36px;
+            clicked => {
+                App.search-newest = !App.search-newest;
+                if (App.search-query != "") {
+                    Logic.search-with-options(App.search-query, App.search-count, App.search-newest);
+                }
+            }
+        }
+        ChipBtn {
+            label: "\{App.search-count} items";
+            btn-height: 36px;
+            clicked => {
+                App.search-count = App.search-count == 8 ? 15 : 8;
+                if (App.search-query != "") {
+                    Logic.search-with-options(App.search-query, App.search-count, App.search-newest);
+                }
+            }
+        }
+        PrimaryButton {
+            label: "Search";
+            pad: 14px;
+            height: 36px;
+            clicked => { Logic.search-with-options(App.search-query, App.search-count, App.search-newest); }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Palette.base;
+        border-radius: 9px;
+        border-width: 1px;
+        border-color: Palette.line;
+        clip: true;
+        ListView {
+            for entry[idx] in App.search-results: Rectangle {
+                height: 58px;
+                background: res-ta.has-hover ? Palette.surface1 : transparent;
+                res-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Logic.search-result-selected(idx); }
+                }
+                Text {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 104px;
+                    text: entry.title;
+                    color: Palette.text;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    x: 12px;
+                    y: 30px;
+                    width: parent.width - 104px;
+                    text: entry.detail;
+                    color: Palette.faint;
+                    font-size: 10.5px;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    x: parent.width - 84px;
+                    y: 13px;
+                    width: 74px;
+                    spacing: 4px;
+                    IconBtn {
+                        icon: "download";
+                        dim: 32px;
+                        icon-size: 15px;
+                        clicked => { Logic.search-download-result(idx); }
+                    }
+                    IconBtn {
+                        icon: "link";
+                        dim: 32px;
+                        icon-size: 15px;
+                        clicked => { Logic.search-copy-result(idx); }
+                    }
+                }
+            }
+        }
+    }
+    Text {
+        text: App.search-results.length == 0 ? "Enter a query or wait for results…" : "Click a result to play, or use the icons to download / copy URL.";
+        color: Palette.faint;
+        font-size: 11px;
+    }
+}

@@ -1,0 +1,202 @@
+// HardPlayer UI — MainWindow — window shell: keyboard focus scope, video, overlays, menus, modal, toast
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { TopBar } from "../components/top-bar.slint";
+import { Landing } from "../components/landing.slint";
+import { PlaylistPanel } from "../components/playlist-panel.slint";
+import { BottomBar } from "../components/bottom-bar.slint";
+import { SubtitleMenu } from "../components/subtitle-menu.slint";
+import { Toast } from "../components/toast.slint";
+import { VideoSurface } from "../components/video-surface.slint";
+import { HardwareMenu } from "../menus/hardware-menu.slint";
+import { YoutubeMenu } from "../menus/youtube-menu.slint";
+import { ConvertMenu } from "../menus/convert-menu.slint";
+import { ModalDialog } from "../dialogs/modal-dialog.slint";
+
+export component MainWindow inherits Window {
+    title: App.has-media && App.title != "" ? "\{App.title} — HardPlayer" : "HardPlayer";
+    preferred-width: 1140px;
+    preferred-height: 700px;
+    min-width: 680px;
+    min-height: 440px;
+    background: Palette.void;
+
+    in-out property <string> menu: "";
+    in-out property <string> menu-sub: "";
+
+    // auto-hide of cursor + transport bar while playing and idle
+    in-out property <int> idle-ticks: 0;
+    in-out property <length> last-y: 0px;
+    out property <bool> hide-ui: App.has-media && App.playing && !App.paused
+        && root.idle-ticks >= 3 && root.menu == "" && !root.subtitle-menu-open
+        && App.dialog == "";
+    property <float> bar-opacity: root.hide-ui ? 0 : 1;
+    animate bar-opacity { duration: 220ms; easing: ease-out; }
+
+    Timer {
+        interval: 1s;
+        running: App.has-media;
+        triggered => {
+            if (root.last-y > content.height - 140px) {
+                root.idle-ticks = 0;
+            } else if (root.idle-ticks < 10) {
+                root.idle-ticks += 1;
+            }
+        }
+    }
+    changed menu => { root.menu-sub = ""; }
+    in-out property <string> landing-input: "";
+    in-out property <bool> subtitle-menu-open: false;
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(ev) => {
+            root.idle-ticks = 0;
+            if (ev.modifiers.control || ev.modifiers.meta) {
+                return reject;
+            }
+            if (ev.text == Key.Space) {
+                Logic.toggle-play();
+                return accept;
+            }
+            if (ev.text == Key.LeftArrow) {
+                Logic.key-action("seek-back", ev.modifiers.shift, false);
+                return accept;
+            }
+            if (ev.text == Key.RightArrow) {
+                Logic.key-action("seek-forward", ev.modifiers.shift, false);
+                return accept;
+            }
+            if (ev.text == Key.UpArrow) {
+                let v = clamp(App.volume + 5, 0, 100);
+                App.volume = v;
+                Logic.volume(v);
+                return accept;
+            }
+            if (ev.text == Key.DownArrow) {
+                let v = clamp(App.volume - 5, 0, 100);
+                App.volume = v;
+                Logic.volume(v);
+                return accept;
+            }
+            if (ev.text == "m" || ev.text == "M") {
+                let v = App.volume > 0 ? 0 : 100;
+                App.volume = v;
+                Logic.volume(v);
+                return accept;
+            }
+            if (ev.text == "c" || ev.text == "C") {
+                Logic.toggle-subtitles();
+                return accept;
+            }
+            if (ev.text == "i" || ev.text == "I") {
+                Logic.open-info();
+                return accept;
+            }
+            if (ev.text == "p" || ev.text == "P") {
+                Logic.stop();
+                return accept;
+            }
+            if (ev.text == "f" || ev.text == "F") {
+                Logic.toggle-playlist();
+                return accept;
+            }
+            if (ev.text == "n" || ev.text == "N") {
+                Logic.next();
+                return accept;
+            }
+            if (ev.text == Key.F11) {
+                root.full-screen = !root.full-screen;
+                return accept;
+            }
+            return reject;
+        }
+
+        content := Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Palette.void;
+
+            VideoSurface {
+                width: 100%;
+                height: 100%;
+                frame: App.frame;
+                has-media: App.has-media;
+                hide-ui: root.hide-ui;
+                double-clicked => { root.full-screen = !root.full-screen; }
+                pointer-active(y) => { root.idle-ticks = 0; root.last-y = y; }
+                resized(w, h) => { Logic.video-size-changed(w, h); }
+            }
+
+            if !root.full-screen: TopBar {
+                x: 0;
+                y: 0;
+                width: 100%;
+                menu <=> root.menu;
+                full-screen: root.full-screen;
+                toggle-playlist => { Logic.toggle-playlist(); }
+            }
+
+            if !App.has-media: Landing {
+                input: root.landing-input;
+                browse => { Logic.open-file(); }
+                submit(t) => {
+                    root.landing-input = t;
+                    Logic.startup-submit(t);
+                }
+            }
+
+            // playlist sidebar overlay
+            if App.playlist-open: PlaylistPanel {
+                x: parent.width - self.width;
+                y: 0;
+                height: 100%;
+            }
+
+            if App.has-media: BottomBar {
+                opacity: root.bar-opacity;
+                visible: root.bar-opacity > 0.01;
+                x: 0;
+                y: parent.height - self.height;
+                width: 100%;
+                toggle-play => { Logic.toggle-play(); }
+                seek(v) => { Logic.seek(v); }
+                volume(v) => { Logic.volume(v); }
+                open-settings => { Logic.open-dialog("hwdec"); }
+                toggle-fullscreen => { root.full-screen = !root.full-screen; }
+                open-subtitles => { root.subtitle-menu-open = true; }
+            }
+        }
+    }
+
+    // click-away for top menus / subtitle popover
+    if root.menu != "" || root.subtitle-menu-open: TouchArea {
+        clicked => { root.menu = ""; root.subtitle-menu-open = false; }
+    }
+
+    HardwareMenu { x: 0; y: 0; width: 100%; height: 100%; menu <=> root.menu; menu-sub <=> root.menu-sub; }
+    YoutubeMenu { x: 0; y: 0; width: 100%; height: 100%; menu <=> root.menu; menu-sub <=> root.menu-sub; }
+    ConvertMenu { x: 0; y: 0; width: 100%; height: 100%; menu <=> root.menu; menu-sub <=> root.menu-sub; }
+
+    if root.subtitle-menu-open: SubtitleMenu {
+        x: parent.width - self.width - 16px;
+        y: parent.height - 86px - self.height - 8px;
+        select(v) => { Logic.subtitle-selected(v); root.subtitle-menu-open = false; }
+    }
+
+    if App.dialog != "": ModalDialog { width: 100%; height: 100%; }
+
+    if App.toast != "": Toast {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 118px;
+        width: min(parent.width - 80px, self.label-width + 44px);
+        text: App.toast;
+    }
+
+    init => {
+        keys.focus();
+    }
+}

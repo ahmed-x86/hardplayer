@@ -1,0 +1,39 @@
+// HardPlayer UI — FlyoutRow — menu item opening a flyout submenu
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Icon } from "./icon.slint";
+export component FlyoutRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback entered();
+
+    height: 36px;
+    border-radius: 7px;
+    background: (root.active || touch.has-hover) ? Palette.surface1 : transparent;
+    animate background { duration: 90ms; }
+
+    Text {
+        x: 12px;
+        text: root.label;
+        color: root.active ? Palette.text : Palette.subtext;
+        font-weight: root.active ? 700 : 400;
+        font-size: 13px;
+        vertical-alignment: center;
+        width: parent.width - 40px;
+        overflow: elide;
+    }
+    Icon {
+        x: parent.width - 26px;
+        y: (parent.height - self.height) / 2;
+        name: "chevron-right";
+        size: 13px;
+        ink: Palette.faint;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if (self.has-hover) { root.entered(); }
+        }
+    }
+}

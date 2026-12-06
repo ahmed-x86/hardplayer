@@ -1,0 +1,42 @@
+// HardPlayer UI — MenuRow — dropdown menu item
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Icon } from "./icon.slint";
+export component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> checked: false;
+    callback activated(string);
+    callback entered();
+
+    height: 36px;
+    border-radius: 7px;
+    background: touch.has-hover ? Palette.surface1 : transparent;
+    animate background { duration: 90ms; }
+
+    Text {
+        x: 12px;
+        text: root.label;
+        color: root.checked ? Palette.text : Palette.subtext;
+        font-weight: root.checked ? 700 : 400;
+        font-size: 13px;
+        vertical-alignment: center;
+        width: parent.width - 40px;
+        overflow: elide;
+    }
+    if root.checked: Icon {
+        x: parent.width - 28px;
+        y: (parent.height - self.height) / 2;
+        name: "check";
+        size: 15px;
+        ink: Palette.accent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activated(root.value); }
+        changed has-hover => {
+            if (self.has-hover) { root.entered(); }
+        }
+    }
+}

@@ -1,0 +1,29 @@
+// HardPlayer UI — Toast — transient bottom-center message
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+
+export component Toast inherits Rectangle {
+    in property <string> text;
+    out property <length> label-width: toast-text.preferred-width;
+
+    height: 42px;
+    border-radius: 10px;
+    background: #1c1c1ff2;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: #00000070;
+
+    toast-text := Text {
+        x: 18px;
+        text: root.text;
+        color: Palette.text;
+        font-size: 12.5px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width - 36px;
+        overflow: elide;
+    }
+}

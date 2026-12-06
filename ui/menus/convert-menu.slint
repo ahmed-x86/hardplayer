@@ -1,0 +1,59 @@
+// HardPlayer UI — ConvertMenu — Converter pill dropdown (Video / Audio / Image flyouts)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Metrics } from "../theme/metrics.slint";
+import { Convert } from "../globals/convert.slint";
+import { Logic } from "../globals/logic.slint";
+import { Dropdown } from "../components/dropdown.slint";
+import { FlyoutRow } from "../components/flyout-row.slint";
+import { MenuRow } from "../components/menu-row.slint";
+
+
+export component ConvertMenu inherits Rectangle {
+    in-out property <string> menu;
+    in-out property <string> menu-sub;
+    background: transparent;
+
+    // ---------------- Converter menu ----------------
+    if root.menu == "convert": Dropdown {
+        x: Metrics.cv-x;
+        y: 58px;
+        FlyoutRow {
+            label: "Video";
+            active: root.menu-sub == "video";
+            entered => { root.menu-sub = "video"; }
+        }
+        FlyoutRow {
+            label: "Audio";
+            active: root.menu-sub == "audio";
+            entered => { root.menu-sub = "audio"; }
+        }
+        FlyoutRow {
+            label: "Image";
+            active: root.menu-sub == "image";
+            entered => { root.menu-sub = "image"; }
+        }
+    }
+    if root.menu == "convert" && root.menu-sub == "video": Dropdown {
+        x: Metrics.cv-x + 274px;
+        y: 58px + 6px;
+        MenuRow { label: "To MP4"; value: "To MP4"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "To MKV"; value: "To MKV"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "To WebM"; value: "To WebM"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "To DaVinci (ProRes)"; value: "To DaVinci"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "Mute Video"; value: "Mute Video"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+    }
+    if root.menu == "convert" && root.menu-sub == "audio": Dropdown {
+        x: Metrics.cv-x + 274px;
+        y: 58px + 6px + 36px;
+        MenuRow { label: "To MP3"; value: "To MP3"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "Extract Audio"; value: "Extract Audio"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+    }
+    if root.menu == "convert" && root.menu-sub == "image": Dropdown {
+        x: Metrics.cv-x + 274px;
+        y: 58px + 6px + 72px;
+        MenuRow { label: "To JPG"; value: "To JPG"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "To WebP"; value: "To WebP"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+        MenuRow { label: "To GIF"; value: "To GIF"; activated(v) => { root.menu = ""; Convert.mode = v; Logic.open-dialog("convert"); } }
+    }
+}

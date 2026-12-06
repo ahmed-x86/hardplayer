@@ -1,0 +1,14 @@
+// HardPlayer UI — data struct QueueEntry
+// One element per file; see DOCS/06-ui-slint.md.
+
+export struct QueueEntry {
+    id: int,
+    title: string,
+    preset: string,
+    status: string,
+    status-line: string,
+    progress: float,
+    error-raw: string,
+    can-retry-client: bool,
+    has-output: bool,
+}

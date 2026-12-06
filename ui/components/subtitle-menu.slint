@@ -1,0 +1,47 @@
+// HardPlayer UI — SubtitleMenu — floating subtitle picker
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { MenuLabel } from "./menu-label.slint";
+import { MenuRow } from "./menu-row.slint";
+export component SubtitleMenu inherits Rectangle {
+    callback select(string);
+
+    width: 272px;
+    height: inner.preferred-height + 12px;
+    background: Palette.mantle;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 26px;
+    drop-shadow-color: #000000a0;
+    drop-shadow-offset-y: 6px;
+
+    inner := VerticalLayout {
+        padding: 6px;
+        spacing: 1px;
+
+        MenuLabel { text: "SUBTITLES"; }
+        MenuRow {
+            label: App.subtitles-status == "" ? "Off" : App.subtitles-status;
+            value: "off";
+            checked: !App.subtitles-on;
+            activated(v) => { root.select(v); }
+        }
+        for tr in App.subtitle-tracks: MenuRow {
+            label: tr.label;
+            value: tr.value;
+            checked: tr.checked;
+            activated(v) => { root.select(v); }
+        }
+        if App.subtitle-tracks.length == 0: Text {
+            text: "No extra tracks found";
+            color: Palette.faint;
+            font-size: 11px;
+            horizontal-alignment: center;
+            height: 30px;
+            vertical-alignment: center;
+        }
+    }
+}

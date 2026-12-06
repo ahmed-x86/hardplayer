@@ -1,0 +1,51 @@
+// HardPlayer UI — DialogShell — modal panel frame (title, close, divider, @children)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { IconBtn } from "./icon-btn.slint";
+export component DialogShell inherits Rectangle {
+    in property <string> heading;
+    in property <length> panel-width: 560px;
+    in property <length> panel-height: 380px;
+    in property <bool> auto-height: false;
+    in-out property <bool> closable: true;
+    callback close();
+
+    width: root.panel-width;
+    height: root.auto-height
+        ? min(root.panel-height, max(320px, inner.preferred-height))
+        : root.panel-height;
+    animate height { duration: 140ms; easing: ease-out; }
+    border-radius: 14px;
+    background: Palette.mantle;
+    border-width: 1px;
+    border-color: Palette.line;
+    drop-shadow-blur: 40px;
+    drop-shadow-color: #00000090;
+    drop-shadow-offset-y: 14px;
+
+    inner := VerticalLayout {
+        padding: 22px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            Text {
+                text: root.heading;
+                color: Palette.text;
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconBtn {
+                icon: "close";
+                icon-size: 15px;
+                dim: 32px;
+                enabled: root.closable;
+                clicked => { root.close(); }
+            }
+        }
+        Rectangle { height: 1px; background: Palette.line; }
+        @children
+    }
+}

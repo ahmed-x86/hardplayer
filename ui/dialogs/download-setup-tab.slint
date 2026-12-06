@@ -1,0 +1,75 @@
+// HardPlayer UI — DownloadSetupTab — setup check & yt-dlp update (tab: setup)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { YtEngine } from "../globals/yt-engine.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+
+export component DownloadSetupTab inherits VerticalLayout {
+    vertical-stretch: 1;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 6px;
+        ChipBtn {
+            label: YtEngine.checking ? "Checking…" : "Check Setup";
+            enabled: !YtEngine.checking;
+            active: true;
+            clicked => { Logic.run-setup-check(false); }
+        }
+        ChipBtn {
+            label: YtEngine.checking ? "Testing…" : "Run Live Smoke Test";
+            enabled: !YtEngine.checking;
+            clicked => { Logic.run-setup-check(true); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text { text: "Channel:"; color: Palette.faint; font-size: 11px; vertical-alignment: center; }
+        for ch in ["stable", "nightly"]: ChipBtn {
+            label: ch;
+            active: YtEngine.update-channel == ch;
+            clicked => { YtEngine.update-channel = ch; }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        border-radius: 8px;
+        background: Palette.base;
+        border-width: 1px;
+        border-color: Palette.line;
+        Text {
+            x: 12px;
+            y: 12px;
+            width: parent.width - 24px;
+            text: YtEngine.setup-report == "" ? "Click 'Check Setup' to inspect yt-dlp, ffmpeg, ffprobe, JS runtime, and yt-dlp-ejs." : YtEngine.setup-report;
+            color: Palette.text;
+            font-size: 11.5px;
+            font-family: "monospace";
+            wrap: word-wrap;
+        }
+    }
+    if YtEngine.setup-status != "": Text {
+        text: YtEngine.setup-status;
+        color: Palette.subtext;
+        font-size: 11px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        ChipBtn {
+            label: YtEngine.updating ? "Updating…" : "Update yt-dlp";
+            enabled: !YtEngine.updating;
+            active: true;
+            clicked => { Logic.update-ytdlp(); }
+        }
+        ChipBtn {
+            label: YtEngine.updating ? "Installing…" : (YtEngine.is-managed ? "Reinstall Managed Binary" : "Install Managed Binary (SHA-256)");
+            enabled: !YtEngine.updating;
+            clicked => { Logic.install-managed-ytdlp(); }
+        }
+        if YtEngine.is-managed: ChipBtn {
+            label: "Use System yt-dlp";
+            enabled: !YtEngine.updating;
+            clicked => { Logic.remove-managed-ytdlp(); }
+        }
+    }
+}

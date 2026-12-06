@@ -1,0 +1,82 @@
+// HardPlayer UI — PlaylistPanel — playlist sidebar overlay
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ListView } from "std-widgets.slint";
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+export component PlaylistPanel inherits Rectangle {
+    width: 320px;
+    background: #121214f5;
+    border-width: 1px;
+    border-color: Palette.line;
+    clip: true;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            height: 24px;
+            Text {
+                text: "Playlist";
+                color: Palette.text;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: "\{App.tracks.length}";
+                color: Palette.faint;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 1px; background: Palette.line; }
+
+        ListView {
+            vertical-stretch: 1;
+            for tr in App.tracks: Rectangle {
+                height: 56px;
+                border-radius: 8px;
+                background: tr.index == App.current-track
+                    ? Palette.surface1
+                    : (row-touch.has-hover ? Palette.surface0 : transparent);
+                animate background { duration: 90ms; }
+
+                if tr.index == App.current-track: Rectangle {
+                    x: 0px;
+                    width: 3px;
+                    height: 60%;
+                    y: parent.height * 0.20;
+                    border-radius: 2px;
+                    background: Palette.accent;
+                }
+                Text {
+                    x: 16px;
+                    y: 8px;
+                    width: parent.width - 28px;
+                    text: tr.title;
+                    color: tr.index == App.current-track ? Palette.text : Palette.subtext;
+                    font-weight: tr.index == App.current-track ? 700 : 500;
+                    font-size: 12.5px;
+                    overflow: elide;
+                }
+                Text {
+                    x: 16px;
+                    y: 29px;
+                    width: parent.width - 28px;
+                    text: tr.detail;
+                    color: Palette.faint;
+                    font-size: 10.5px;
+                    overflow: elide;
+                }
+                row-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Logic.track-selected(tr.index); }
+                }
+            }
+        }
+    }
+}

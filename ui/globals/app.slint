@@ -1,0 +1,50 @@
+// HardPlayer UI — global App — player/dialog state shared with Rust
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Track } from "../models/track.slint";
+import { MenuEntry } from "../models/menu-entry.slint";
+import { SearchEntry } from "../models/search-entry.slint";
+
+export global App {
+    in-out property <bool> has-media: false;
+    in-out property <bool> playing: false;
+    in-out property <bool> paused: false;
+    in-out property <float> position: 0;
+    in-out property <float> duration: 0;
+    in-out property <string> time-label: "--:-- / --:--";
+    in-out property <string> title: "HardPlayer";
+    in-out property <string> detail: "";
+    in-out property <string> status-line: "Ready";
+    in-out property <string> loop-mode: "None";
+    in-out property <string> hwdec: "no";
+    in-out property <string> extension: "mp4";
+    in-out property <string> quality: "best";
+    in-out property <bool> playlist-open: false;
+    in-out property <bool> subtitles-on: false;
+    in-out property <bool> show-remaining: false;
+    in-out property <int> current-track: -1;
+    in-out property <image> frame;
+    in-out property <[Track]> tracks;
+    in-out property <[MenuEntry]> hw-options;
+    in-out property <[MenuEntry]> quality-options;
+    in-out property <[MenuEntry]> subtitle-tracks;
+    in-out property <string> subtitles-status: "";
+
+    // dialog state
+    in-out property <string> dialog: "";
+    in-out property <string> dialog-title: "";
+    in-out property <string> dialog-message: "";
+    in-out property <string> dialog-value: "";
+    in-out property <string> info-text: "";
+    in-out property <string> resume-time: "";
+    in-out property <float> progress: 0;
+    in-out property <string> progress-text: "";
+    in-out property <bool> busy: false;
+    in-out property <bool> can-cancel: false;
+    in-out property <string> toast: "";
+    in-out property <[SearchEntry]> search-results;
+    in-out property <string> search-query: "";
+    in-out property <int> search-count: 8;
+    in-out property <bool> search-newest: false;
+    in-out property <float> volume: 100;
+}

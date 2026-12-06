@@ -1,0 +1,114 @@
+// HardPlayer UI — Landing — start screen before anything is loaded
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { Icon } from "./icon.slint";
+import { PrimaryButton } from "./primary-button.slint";
+export component Landing inherits Rectangle {
+    in-out property <string> input;
+    callback browse();
+    callback submit(string);
+
+    background: @linear-gradient(160deg, #1a0608 0%, #0a0a0c 55%);
+
+    Rectangle {
+        width: 580px;
+        height: 380px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: transparent;
+
+        VerticalLayout {
+            spacing: 14px;
+            alignment: center;
+
+            Text {
+                text: "HARDPLAYER";
+                color: Palette.text;
+                font-size: 40px;
+                font-weight: 800;
+                letter-spacing: 3px;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Local files, YouTube, and everything between — one quiet player.";
+                color: Palette.subtext;
+                font-size: 13px;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 10px; }
+            Rectangle {
+                height: 48px;
+                border-radius: 10px;
+                background: Palette.surface0;
+                border-width: 1px;
+                border-color: field.has-focus ? Palette.accent : Palette.line;
+                animate border-color { duration: 120ms; }
+
+                Icon {
+                    x: 16px;
+                    y: (parent.height - self.height) / 2;
+                    name: "search";
+                    size: 15px;
+                    ink: Palette.faint;
+                }
+                field := TextInput {
+                    x: 42px;
+                    width: parent.width - 42px - 112px;
+                    height: 100%;
+                    text: root.input;
+                    color: Palette.text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    edited => { root.input = field.text; }
+                    accepted => { root.submit(root.input); }
+                }
+                PrimaryButton {
+                    x: parent.width - self.width - 6px;
+                    y: (parent.height - self.height) / 2;
+                    label: "Play";
+                    pad: 18px;
+                    clicked => { root.submit(root.input); }
+                }
+            }
+            Rectangle { height: 2px; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: center;
+                Rectangle {
+                    height: 42px;
+                    width: 210px;
+                    border-radius: 9px;
+                    background: browse-touch.has-hover ? Palette.surface1 : Palette.surface0;
+                    border-width: 1px;
+                    border-color: Palette.line;
+                    animate background { duration: 100ms; }
+                    Icon {
+                        x: (parent.width - label.preferred-width) / 2 - 22px;
+                        y: (parent.height - self.height) / 2;
+                        name: "folder";
+                        size: 15px;
+                        ink: Palette.text;
+                    }
+                    label := Text {
+                        x: (parent.width - self.preferred-width) / 2 + 10px;
+                        text: "Browse Local Video";
+                        color: Palette.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        height: 100%;
+                    }
+                    browse-touch := TouchArea { mouse-cursor: pointer; clicked => { root.browse(); } }
+                }
+            }
+            Rectangle { height: 6px; }
+            Text {
+                text: "Space play/pause  ·  ←/→ seek  ·  C subtitles  ·  F playlist  ·  I info";
+                color: Palette.faint;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

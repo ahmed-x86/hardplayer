@@ -1,0 +1,18 @@
+// HardPlayer UI — QualityDialog — stream-quality picker body
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { MenuRow } from "../components/menu-row.slint";
+
+export component QualityDialog inherits VerticalLayout {
+    spacing: 6px;
+    Text { text: App.dialog-message; color: Palette.subtext; font-size: 13px; height: 22px; }
+    for q in App.quality-options: MenuRow {
+        label: q.label;
+        value: q.value;
+        checked: q.checked;
+        activated(v) => { Logic.dialog-confirm("quality", v); }
+    }
+}

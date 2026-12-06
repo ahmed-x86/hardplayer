@@ -1,0 +1,28 @@
+// HardPlayer UI — PrimaryButton — red accent button
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+export component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <length> pad: 22px;
+    callback clicked();
+
+    height: 40px;
+    width: text.preferred-width + root.pad * 2;
+    border-radius: 8px;
+    background: touch.pressed ? #c20812 : (touch.has-hover ? Palette.accent-hover : Palette.accent);
+    animate background { duration: 100ms; }
+
+    text := Text {
+        text: root.label;
+        color: white;
+        font-size: 13.5px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

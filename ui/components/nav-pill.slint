@@ -1,0 +1,27 @@
+// HardPlayer UI — NavPill — top-bar section pill
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+export component NavPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 16px;
+    background: root.selected ? Palette.surface1 : (touch.has-hover ? #ffffff14 : transparent);
+    animate background { duration: 100ms; }
+
+    Text {
+        text: root.label;
+        color: root.selected ? Palette.text : Palette.subtext;
+        font-size: 12.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

@@ -1,0 +1,38 @@
+// HardPlayer UI — UrlDialog — paste URL / search query prompt
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+import { App } from "../globals/app.slint";
+import { Logic } from "../globals/logic.slint";
+import { PrimaryButton } from "../components/primary-button.slint";
+
+export component UrlDialog inherits VerticalLayout {
+    spacing: 14px;
+    Text { text: "Paste a YouTube URL, or type a search query."; color: Palette.subtext; font-size: 13px; wrap: word-wrap; }
+    Rectangle {
+        height: 42px;
+        border-radius: 8px;
+        background: Palette.base;
+        border-width: 1px;
+        border-color: url-field.has-focus ? Palette.accent : Palette.line;
+        animate border-color { duration: 100ms; }
+        url-field := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: 100%;
+            text <=> App.dialog-value;
+            color: Palette.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            accepted => { Logic.dialog-confirm("url", App.dialog-value); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: end;
+        PrimaryButton {
+            label: "Play / Search";
+            clicked => { Logic.dialog-confirm("url", App.dialog-value); }
+        }
+    }
+}

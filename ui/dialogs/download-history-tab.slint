@@ -1,0 +1,64 @@
+// HardPlayer UI — DownloadHistoryTab — completed-download history (tab: history)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ListView } from "std-widgets.slint";
+import { Palette } from "../theme/palette.slint";
+import { Download } from "../globals/download.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+
+export component DownloadHistoryTab inherits VerticalLayout {
+    vertical-stretch: 1;
+    spacing: 8px;
+    HorizontalLayout {
+        Text {
+            text: Download.history-items.length == 0 ? "No completed downloads yet" : "\{Download.history-items.length} saved item(s)";
+            color: Palette.subtext;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        ChipBtn { label: "Clear History"; clicked => { Logic.clear-history(); } }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Palette.base;
+        border-radius: 9px;
+        border-width: 1px;
+        border-color: Palette.line;
+        clip: true;
+        ListView {
+            for item[idx] in Download.history-items: Rectangle {
+                height: 58px;
+                border-width: 1px;
+                border-color: Palette.line;
+                background: Palette.mantle;
+                Text {
+                    x: 12px; y: 8px;
+                    width: parent.width - 240px;
+                    text: item.title;
+                    color: Palette.text;
+                    font-size: 12px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    x: 12px; y: 30px;
+                    width: parent.width - 240px;
+                    text: "\{item.preset} · \{item.size-text}";
+                    color: Palette.faint;
+                    font-size: 10.5px;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    x: parent.width - 224px;
+                    y: 16px;
+                    spacing: 4px;
+                    ChipBtn { label: "Open"; btn-height: 26px; pad: 8px; clicked => { Logic.history-open-file(idx); } }
+                    ChipBtn { label: "Folder"; btn-height: 26px; pad: 8px; clicked => { Logic.history-open-folder(idx); } }
+                    ChipBtn { label: "Re-DL"; btn-height: 26px; pad: 8px; clicked => { Logic.history-redownload(idx); } }
+                }
+            }
+        }
+    }
+}

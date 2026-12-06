@@ -1,0 +1,14 @@
+// HardPlayer UI — top-bar geometry (global Metrics)
+// One element per file; see DOCS/06-ui-slint.md.
+
+export global Metrics {
+    out property <length> logo-x: 20px;
+    out property <length> logo-w: 128px;
+    out property <length> gap: 6px;
+    out property <length> pill-h-w: 118px;
+    out property <length> pill-y-w: 106px;
+    out property <length> pill-c-w: 122px;
+    out property <length> hw-x: logo-x + logo-w + 12px;
+    out property <length> yt-x: hw-x + pill-h-w + gap;
+    out property <length> cv-x: yt-x + pill-y-w + gap;
+}

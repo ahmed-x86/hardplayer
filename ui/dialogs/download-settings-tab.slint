@@ -1,0 +1,161 @@
+// HardPlayer UI — DownloadSettingsTab — yt-dlp engine settings (tab: settings)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette } from "../theme/palette.slint";
+import { YtEngine } from "../globals/yt-engine.slint";
+import { Logic } from "../globals/logic.slint";
+import { ChipBtn } from "../components/chip-btn.slint";
+import { CheckRow } from "../components/check-row.slint";
+import { PrimaryButton } from "../components/primary-button.slint";
+
+export component DownloadSettingsTab inherits ScrollView {
+    vertical-stretch: 1;
+    preferred-height: dl-set-col.preferred-height + 14px;
+    viewport-width: self.width - 16px;
+    viewport-height: dl-set-col.preferred-height + 8px;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.viewport-width;
+        height: root.viewport-height;
+    dl-set-col := VerticalLayout {
+        spacing: 9px;
+
+        Text { text: "Player Client & JS Runtime"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            Text { text: "Client:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            for c in ["auto", "mweb", "tv", "web_safari", "android_vr", "web"]: ChipBtn {
+                label: c;
+                active: YtEngine.player-client == c;
+                clicked => { YtEngine.player-client = c; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            Text { text: "JS Runtime:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            for jr in ["auto", "deno", "node", "quickjs", "none"]: ChipBtn {
+                label: jr;
+                active: YtEngine.js-runtime == jr;
+                clicked => { YtEngine.js-runtime = jr; }
+            }
+            CheckRow { label: "Remote EJS"; checked: YtEngine.remote-ejs; toggled => { YtEngine.remote-ejs = !YtEngine.remote-ejs; } }
+        }
+
+        Text { text: "Cookies & Proxy (never logged; use cookies cautiously with personal accounts)"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for cm in ["none", "browser", "file"]: ChipBtn {
+                label: cm == "none" ? "No Cookies" : (cm == "browser" ? "From Browser" : "cookies.txt");
+                active: YtEngine.cookies-mode == cm;
+                clicked => { YtEngine.cookies-mode = cm; }
+            }
+        }
+        if YtEngine.cookies-mode == "browser" || YtEngine.cookies-mode == "file": HorizontalLayout {
+            spacing: 6px;
+            if YtEngine.cookies-mode == "browser": HorizontalLayout {
+                spacing: 4px;
+                for br in ["firefox", "chrome", "chromium", "brave", "edge"]: ChipBtn {
+                    label: br;
+                    active: YtEngine.cookies-browser == br;
+                    clicked => { YtEngine.cookies-browser = br; }
+                }
+            }
+            if YtEngine.cookies-mode == "file": HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 1;
+                Text {
+                    text: YtEngine.cookies-file == "" ? "No file selected" : YtEngine.cookies-file;
+                    color: Palette.subtext;
+                    font-size: 11px;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                ChipBtn { label: "Browse…"; clicked => { Logic.pick-cookies-file(); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Proxy:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: 6px;
+                background: Palette.base;
+                border-width: 1px;
+                border-color: Palette.line;
+                clip: true;
+                TextInput { x: 8px; width: parent.width - 16px; height: 100%; text <=> YtEngine.proxy; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+            }
+            Text { text: "Speed cap:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            Rectangle {
+                width: 72px;
+                height: 30px;
+                border-radius: 6px;
+                background: Palette.base;
+                border-width: 1px;
+                border-color: Palette.line;
+                clip: true;
+                TextInput { x: 6px; width: parent.width - 12px; height: 100%; text <=> YtEngine.rate-limit; color: Palette.text; font-size: 11.5px; vertical-alignment: center; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: "Jobs:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            for jn in [1, 2, 3]: ChipBtn { label: "\{jn}"; active: YtEngine.concurrent-jobs == jn; clicked => { YtEngine.concurrent-jobs = jn; } }
+            Text { text: "Frags (-N):"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            for fn in [1, 4, 8]: ChipBtn { label: "\{fn}"; active: YtEngine.concurrent-fragments == fn; clicked => { YtEngine.concurrent-fragments = fn; } }
+            CheckRow { label: "aria2c"; checked: YtEngine.use-aria2; toggled => { YtEngine.use-aria2 = !YtEngine.use-aria2; } }
+        }
+
+        Text { text: "Filenames & Archive"; color: Palette.faint; font-size: 11px; font-weight: 700; }
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: "Template:"; color: Palette.subtext; font-size: 11.5px; vertical-alignment: center; }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: 6px;
+                background: Palette.base;
+                border-width: 1px;
+                border-color: Palette.line;
+                clip: true;
+                TextInput { x: 8px; width: parent.width - 16px; height: 100%; text <=> YtEngine.filename-template; color: Palette.text; font-size: 11px; vertical-alignment: center; }
+            }
+            ChipBtn { label: "Default"; clicked => { YtEngine.filename-template = "%(title).150B [%(id)s].%(ext)s"; } }
+            ChipBtn { label: "Channel/Date"; clicked => { YtEngine.filename-template = "%(uploader)s/%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"; } }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            CheckRow { label: "Skip downloaded (archive)"; checked: YtEngine.use-archive; toggled => { YtEngine.use-archive = !YtEngine.use-archive; } }
+            CheckRow { label: "ASCII-safe names"; checked: YtEngine.restrict-filenames; toggled => { YtEngine.restrict-filenames = !YtEngine.restrict-filenames; } }
+            CheckRow { label: "Delete .part on cancel"; checked: YtEngine.delete-part-on-cancel; toggled => { YtEngine.delete-part-on-cancel = !YtEngine.delete-part-on-cancel; } }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "SponsorBlock cats:"; color: Palette.subtext; font-size: 11px; vertical-alignment: center; }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: 6px;
+                background: Palette.base;
+                border-width: 1px;
+                border-color: Palette.line;
+                clip: true;
+                TextInput { x: 8px; width: parent.width - 16px; height: 100%; text <=> YtEngine.sponsorblock-cats; color: Palette.text; font-size: 11px; vertical-alignment: center; }
+            }
+            PrimaryButton { label: "Save Settings"; height: 32px; pad: 14px; clicked => { Logic.save-yt-settings(); } }
+        }
+    }
+    }
+}

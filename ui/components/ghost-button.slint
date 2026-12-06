@@ -1,0 +1,30 @@
+// HardPlayer UI — GhostButton — neutral button
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Palette } from "../theme/palette.slint";
+export component GhostButton inherits Rectangle {
+    in property <string> label;
+    in property <length> pad: 18px;
+    callback clicked();
+
+    height: 40px;
+    width: text.preferred-width + root.pad * 2;
+    border-radius: 8px;
+    background: touch.has-hover ? Palette.surface1 : Palette.surface0;
+    border-width: 1px;
+    border-color: Palette.line;
+    animate background { duration: 100ms; }
+
+    text := Text {
+        text: root.label;
+        color: Palette.text;
+        font-size: 13.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

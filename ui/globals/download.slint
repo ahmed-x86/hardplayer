@@ -1,0 +1,47 @@
+// HardPlayer UI — global Download — download-center state
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { ProbeQuality } from "../models/probe-quality.slint";
+import { QueueEntry } from "../models/queue-entry.slint";
+import { HistoryItem } from "../models/history-item.slint";
+
+export global Download {
+    in-out property <string> tab: "new";
+    in-out property <string> url: "";
+    in-out property <string> quality: "best";
+    in-out property <bool> compat-h264: false;
+    in-out property <string> container: "mp4";
+    in-out property <string> audio-format: "mp3";
+    in-out property <string> audio-quality: "192K";
+    in-out property <bool> subs: false;
+    in-out property <string> sub-langs: "en,ar";
+    in-out property <bool> embed-subs: true;
+    in-out property <bool> thumb: false;
+    in-out property <bool> chapters: false;
+    in-out property <bool> metadata: false;
+    in-out property <bool> info-json: false;
+    in-out property <bool> split-chapters: false;
+    in-out property <string> sponsorblock: "off";
+    in-out property <string> clip-range: "";
+    in-out property <bool> exact-cuts: false;
+    in-out property <bool> is-playlist: false;
+    in-out property <string> playlist-items: "";
+    in-out property <bool> live-from-start: false;
+    in-out property <bool> wait-for-live: false;
+    in-out property <bool> hls-mpegts: false;
+
+    in-out property <bool> probing: false;
+    in-out property <string> probe-title: "";
+    in-out property <string> probe-meta: "";
+    in-out property <string> probe-error: "";
+    in-out property <[ProbeQuality]> probe-qualities;
+    in-out property <bool> show-advanced: false;
+
+    in-out property <string> status: "";
+    in-out property <float> progress: 0;
+    in-out property <[QueueEntry]> queue-items;
+    in-out property <int> active-count: 0;
+    in-out property <[HistoryItem]> history-items;
+    in-out property <int> expanded-error-id: -1;
+    in-out property <string> last-output-path: "";
+}

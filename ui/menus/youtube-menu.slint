@@ -1,0 +1,72 @@
+// HardPlayer UI — YouTubeMenu — YouTube pill dropdown (download, queue, location, extension, settings, setup)
+// One element per file; see DOCS/06-ui-slint.md.
+
+import { Metrics } from "../theme/metrics.slint";
+import { App } from "../globals/app.slint";
+import { Download } from "../globals/download.slint";
+import { Logic } from "../globals/logic.slint";
+import { Dropdown } from "../components/dropdown.slint";
+import { FlyoutRow } from "../components/flyout-row.slint";
+import { MenuRow } from "../components/menu-row.slint";
+import { MenuSeparator } from "../components/menu-separator.slint";
+
+
+export component YoutubeMenu inherits Rectangle {
+    in-out property <string> menu;
+    in-out property <string> menu-sub;
+    background: transparent;
+
+    // ---------------- YouTube menu ----------------
+    if root.menu == "youtube": Dropdown {
+        x: Metrics.yt-x;
+        y: 58px;
+        MenuRow {
+            label: "Download Video / Playlist";
+            value: "download";
+            activated(v) => { root.menu = ""; Download.tab = "new"; Logic.open-dialog("download"); }
+            entered => { root.menu-sub = ""; }
+        }
+        MenuRow {
+            label: Download.active-count > 0 ? "Queue & History (\{Download.active-count} active)" : "Queue & History";
+            value: "queue";
+            activated(v) => { root.menu = ""; Download.tab = "queue"; Logic.open-dialog("download"); }
+            entered => { root.menu-sub = ""; }
+        }
+        FlyoutRow {
+            label: "Download Location";
+            active: root.menu-sub == "location";
+            entered => { root.menu-sub = "location"; }
+        }
+        FlyoutRow {
+            label: "Default Extension";
+            active: root.menu-sub == "extension";
+            entered => { root.menu-sub = "extension"; }
+        }
+        MenuSeparator { }
+        MenuRow {
+            label: "Engine Settings";
+            value: "settings";
+            activated(v) => { root.menu = ""; Download.tab = "settings"; Logic.open-dialog("download"); }
+            entered => { root.menu-sub = ""; }
+        }
+        MenuRow {
+            label: "Check Setup & Update";
+            value: "setup";
+            activated(v) => { root.menu = ""; Download.tab = "setup"; Logic.open-dialog("download"); Logic.run-setup-check(false); }
+            entered => { root.menu-sub = ""; }
+        }
+    }
+    if root.menu == "youtube" && root.menu-sub == "location": Dropdown {
+        x: Metrics.yt-x + 274px;
+        y: 58px + 6px + 72px;
+        MenuRow { label: "Set Download Folder"; value: "dir"; activated(v) => { root.menu = ""; Logic.set-download-dir(); } }
+        MenuRow { label: "Reset to Default"; value: "resetdir"; activated(v) => { root.menu = ""; Logic.reset-download-dir(); } }
+    }
+    if root.menu == "youtube" && root.menu-sub == "extension": Dropdown {
+        x: Metrics.yt-x + 274px;
+        y: 58px + 6px + 108px;
+        MenuRow { label: ".mp4"; value: "mp4"; checked: App.extension == "mp4"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
+        MenuRow { label: ".mkv"; value: "mkv"; checked: App.extension == "mkv"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
+        MenuRow { label: ".webm"; value: "webm"; checked: App.extension == "webm"; activated(v) => { Logic.set-extension(v); root.menu = ""; } }
+    }
+}
