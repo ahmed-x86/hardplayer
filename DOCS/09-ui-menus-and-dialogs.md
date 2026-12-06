@@ -145,3 +145,11 @@ or `dialog-confirm` dispatch. Kinds set from Rust: `hwdec`, `quality`,
 `SubtitleMenu` popover is the subtitle UI; `dialog-confirm` has no
 `subtitle` arm). While a dialog is open, auto-hide is suppressed
 (`hide-ui` requires `App.dialog == ""`).
+
+The shell’s ✕ button is not a plain close for two kinds (handled in
+`install()`’s `on_close_dialog`): on `hwdec` it confirms the currently
+checked backend — which **saves it** to `~/.cache/hardplayer/hw.txt`, so
+the hardware dialog is only ever asked the first time — and continues
+the parked playback; on `resume` it means “start over”. The hwdec dialog
+message says so explicitly: *“This choice is saved and won’t be asked
+again.”*

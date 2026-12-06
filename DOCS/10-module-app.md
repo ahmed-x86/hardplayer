@@ -109,14 +109,15 @@ Slint timer that `try_borrow_mut`s the `Core` and calls `tick()`:
   `load_local()` directly; otherwise parks `pending_hw_local` and shows
   the hwdec dialog. `load_local()` builds the folder playlist via
   `config::scan_folder()`, positions `current` on the opened file, and
-  plays it from the start via `begin_play(…, 0.0)`.
-- Resume offers: `request_play()` is the resume-offering entry point and
-  is currently used by the YouTube paths (`prepare_youtube`,
-  `confirm_hwdec` for URLs). Local folder playback goes straight to
-  `begin_play(…, 0.0)` — positions of local files are still *saved*
-  (on stop/next/previous/shutdown) and `PendingPlay` supports the `Local`
-  kind, but folder opens don’t prompt today. Playlist item switches
-  (`play_index`) also always start at 0.
+  hands off to `request_play(&target, PlayKind::Local, 0.0)`.
+- Resume offers: `request_play()` is the resume-offering entry point for
+  **fresh opens** — both YouTube (`prepare_youtube`, `confirm_hwdec` for
+  URLs) and local files (`load_local`, reached from the file picker, the
+  landing screen, or the CLI). If `ResumeStore` has a position > 5s for
+  the source, the user gets the resume dialog (*Continue at …* / *Start
+  over*); positions are saved on stop/next/previous/shutdown. Playlist
+  item switches (`play_index`) deliberately bypass the offer and always
+  start at 0, so zapping through the sidebar isn’t modal-prompted.
 - `open_url(raw)` — trim; non-URL → `start_search`; else
   `normalize_and_validate_url` (toast on error); Playlist/Channel →
   background `fetch_first_video` → `AsyncEvent::FirstVideo`; otherwise
@@ -147,18 +148,25 @@ Slint timer that `try_borrow_mut`s the `Core` and calls `tick()`:
 - `open_dialog(kind)` switch: `url` (clears value), `download`
   (re-syncs all download models; pre-fills the URL from the currently
   playing stream), `convert` (fills input), `info`
-  (`config::ffmpeg_version()`), `subtitle` (syncs menu; no modal body —
-  see chapter 09), others ignored.
+  (`config::ffmpeg_version()`), `hwdec` (→ `show_hw_dialog()`; used by
+  the bottom-bar settings button), `subtitle` (syncs menu; no modal
+  body — see chapter 09), others ignored.
 - `dialog-confirm(action, value)` dispatch (in `install`): `hwdec` →
-  `confirm_hwdec` (apply session hwdec *without* persisting, close, then
-  continue the parked play/load), `quality` → `confirm_quality`,
+  `confirm_hwdec`, `quality` → `confirm_quality`,
   `resume` → `confirm_resume` (continue at saved time, or clear + start
   over), `url` → close + `open_url`.
-- `set_hwdec`/`reset_hwdec` (menu paths) **persist** via `Settings`;
-  `confirm_hwdec` (dialog path) deliberately does not — answering the
-  first-run question doesn’t silently write preferences… except the
-  YouTube/local pending flows rely on it for that session only.
-  (Persist via the Hardware menu when wanted.)
+- Hwdec persistence: **both** paths persist via `Settings::save_hwdec`
+  (`~/.cache/hardplayer/hw.txt`) — the Hardware menu (`set_hwdec`, with
+  `reset_hwdec` deleting the file) and the first-run dialog
+  (`confirm_hwdec`). Because `queue_local`/`prepare_youtube` only show
+  the dialog while `settings.hwdec` is `None`, the dialog is asked
+  exactly once; afterwards the saved backend is used silently and can be
+  changed/reset from the Hardware menu.
+- Dismissing dialogs with ✕ (`on_close_dialog` in `install`) special-
+  cases two kinds so playback is never left parked: `hwdec` accepts and
+  saves the currently checked backend then continues the parked
+  play/load (`confirm_hwdec` with `App.hwdec`); `resume` means
+  “start over” (`confirm_resume(false)`). All other dialogs just close.
 - `set_extension`, `set_download_dir`, `reset_download_dir` — persist +
   toast + UI sync.
 
@@ -205,10 +213,15 @@ footer’s Start button (which defaults to "By CPU").
 ## MPRIS bridge
 
 `drain_mpris()` maps `mpris::Command` → the same methods the UI uses
-(Toggle/Play/Pause/Stop/Next/Previous/relative Seek/absolute
-SetPosition/SetLoop/Quit→save resume + `slint::quit_event_loop()`).
-`update_mpris_snapshot()` copies `App` state + loop mode into the shared
-snapshot the D-Bus thread reads.
+(Toggle/Play/Pause/Stop/Next/Previous/relative Seek/track-validated
+absolute SetPosition/SetLoop/SetShuffle/SetRate/SetVolume/OpenUri/Raise/
+Quit→save resume + `slint::quit_event_loop()`). SetVolume goes through
+the shared `set_volume()` (mpv + `App.volume` in one write point);
+`next()` honors the `shuffle` flag via `random_index()`.
+`update_mpris_snapshot()` (every tick) fills the whole snapshot: media
+state/title/track-id (counter bumped in `begin_play`, `NoTrack` when
+stopped), duration/position as µs, loop, shuffle, rate (mpv `speed`),
+volume, and can-next/prev from playlist emptiness. See chapter 16.
 
 ## `install()` — callback registration
 

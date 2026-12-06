@@ -7,7 +7,7 @@ Everything HardPlayer persists, in one place. Paths assume `$HOME=/home/you`;
 
 | File | Written by | Format | Contents / notes |
 |---|---|---|---|
-| `~/.cache/hardplayer/hw.txt` | `Settings::save_hwdec` (`config.rs`) | plain text, trimmed | persisted hardware-decoding backend (`no`, `vaapi`, `nvdec`, `nvdec-copy`, `cuda-copy`, …). Deleted by reset. Absent = undecided (dialog may ask) |
+| `~/.cache/hardplayer/hw.txt` | `Settings::save_hwdec` (`config.rs`), from the Hardware menu **or** the first-run hwdec dialog | plain text, trimmed | persisted hardware-decoding backend (`no`, `vaapi`, `nvdec`, `nvdec-copy`, `cuda-copy`, …). Deleted by reset. Absent = undecided — the hwdec dialog is asked once, then this file makes it skip forever after |
 | `~/.cache/hardplayer/youtube_video_ext.txt` | `Settings::save_extension` | plain text | default download container (`mp4` default) |
 | `~/.cache/hardplayer/download_path.txt` | `Settings::save_download_dir` | plain text path | download folder; ignored (falls back to CWD) if it no longer exists |
 | `~/.config/hardplayer/resume_data.json` | `ResumeStore::flush` | JSON object `{source: seconds}` | resume positions keyed by exact source string (file path or URL). Entries <5s from start/end are never stored / are cleared |

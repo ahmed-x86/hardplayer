@@ -42,9 +42,11 @@ job rows, may start new jobs via `pump()` (which needs the same
 `Sender`), and returns an optional `(id, Result)` for toasts/history sync.
 
 ### `mpris::Command` — desktop events
-`Toggle, Play, Pause, Stop, Next, Previous, Seek(rel), SetPosition(abs),
-SetLoop(String), Quit` — see chapter 16. Drained by
-`Core::drain_mpris()`.
+`Toggle, Play, Pause, Stop, Next, Previous, Seek(rel),
+SetPosition{track_id, abs}, SetLoop, SetShuffle, SetRate, SetVolume,
+OpenUri, Raise, Quit` — see chapter 16. Drained by
+`Core::drain_mpris()`. The MPRIS thread also runs a 250 ms snapshot-diff
+watcher that emits `PropertiesChanged` signals (chapter 16).
 
 All three are unbounded `std::sync::mpsc` channels drained with
 `try_recv()` in the 200 ms tick, so workers never block on the UI and

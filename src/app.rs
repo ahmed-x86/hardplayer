@@ -105,6 +105,11 @@ pub struct Core {
     playlist: Vec<TrackData>,
     current: usize,
     loop_mode: LoopMode,
+    /// MPRIS shuffle toggle (affects `next`/EOF advance only).
+    shuffle: bool,
+    /// Monotonic counter behind the MPRIS track id; bumped in `begin_play`.
+    track_seq: u64,
+    current_track_id: String,
     source: String,
     subtitles_on: bool,
     subtitle_tracks: Vec<SubtitleTrack>,
@@ -170,6 +175,9 @@ impl Core {
         let (mpris_tx, mpris_rx) = mpsc::channel();
         let mpris_snapshot = Arc::new(Mutex::new(Snapshot {
             loop_status: "None".to_owned(),
+            track_id: mpris::NO_TRACK_ID.to_owned(),
+            rate: 1.0,
+            volume: 1.0,
             ..Snapshot::default()
         }));
         let mpris_stop = Arc::new(AtomicBool::new(false));
@@ -194,6 +202,9 @@ impl Core {
             playlist: Vec::new(),
             current: 0,
             loop_mode: LoopMode::None,
+            shuffle: false,
+            track_seq: 0,
+            current_track_id: mpris::NO_TRACK_ID.to_owned(),
             source: String::new(),
             subtitles_on: false,
             subtitle_tracks: Vec::new(),
@@ -814,15 +825,26 @@ impl Core {
                         self.mpv.set_property("pause", "no");
                     }
                 }
-                MprisCommand::Pause => self.mpv.set_property("pause", "yes"),
+                MprisCommand::Pause => {
+                    if self.ui.global::<App>().get_has_media() {
+                        self.mpv.set_property("pause", "yes");
+                    }
+                }
                 MprisCommand::Stop => self.stop(),
                 MprisCommand::Next => self.next(),
                 MprisCommand::Previous => self.previous(),
                 MprisCommand::Seek(offset) => {
-                    let position = self.mpv.get_double("time-pos").unwrap_or(0.0);
-                    self.seek((position + offset).max(0.0));
+                    if offset.is_finite() {
+                        let position = self.mpv.get_double("time-pos").unwrap_or(0.0);
+                        self.seek((position + offset).max(0.0));
+                    }
                 }
-                MprisCommand::SetPosition(position) => self.seek(position.max(0.0)),
+                MprisCommand::SetPosition { track_id, position } => {
+                    // Spec: ignore seeks addressed to a stale track.
+                    if track_id == self.current_track_id && position.is_finite() {
+                        self.seek(position.max(0.0));
+                    }
+                }
                 MprisCommand::SetLoop(status) => {
                     self.loop_mode = match status.as_str() {
                         "Playlist" => LoopMode::Playlist,
@@ -831,11 +853,41 @@ impl Core {
                     };
                     self.apply_loop_mode();
                 }
+                MprisCommand::SetShuffle(on) => {
+                    self.shuffle = on;
+                    self.set_status(format!("Shuffle: {}", if on { "ON" } else { "OFF" }));
+                }
+                MprisCommand::SetRate(rate) => self.set_rate(rate),
+                MprisCommand::SetVolume(volume) => {
+                    self.set_volume((volume.clamp(0.0, 1.0) * 100.0) as f32)
+                }
+                MprisCommand::OpenUri(uri) => self.open_mpris_uri(&uri),
+                MprisCommand::Raise => {
+                    self.ui.show().ok();
+                }
                 MprisCommand::Quit => {
                     self.save_resume();
                     slint::quit_event_loop().ok();
                 }
             }
+        }
+    }
+
+    /// MPRIS `OpenUri`: local files go through the normal open flow (hwdec
+    /// question included when undecided), web URLs through `open_url`.
+    fn open_mpris_uri(&mut self, uri: &str) {
+        let uri = uri.trim();
+        if let Some(rest) = uri.strip_prefix("file://") {
+            let raw = if let Some(p) = rest.strip_prefix("localhost/") {
+                format!("/{p}")
+            } else if rest.starts_with('/') {
+                rest.to_owned()
+            } else {
+                return; // file://host/path with a foreign host: ignore
+            };
+            self.queue_local(PathBuf::from(percent_decode_path(&raw)));
+        } else if uri.starts_with("http://") || uri.starts_with("https://") {
+            self.open_url(uri);
         }
     }
 
@@ -846,9 +898,32 @@ impl Core {
             snapshot.playing = app.get_playing();
             snapshot.paused = app.get_paused();
             snapshot.title = app.get_title().to_string();
-            snapshot.duration = app.get_duration() as f64;
-            snapshot.position = app.get_position() as f64;
+            snapshot.track_id = if snapshot.has_media {
+                self.current_track_id.clone()
+            } else {
+                mpris::NO_TRACK_ID.to_owned()
+            };
+            // MPRIS wire unit is microseconds; App carries f32 seconds.
+            let to_us = |s: f32| -> i64 {
+                let us = f64::from(s) * 1_000_000.0;
+                if us.is_finite() && us > 0.0 {
+                    us.round() as i64
+                } else {
+                    0
+                }
+            };
+            snapshot.duration_us = to_us(app.get_duration());
+            snapshot.position_us = to_us(app.get_position());
             snapshot.loop_status = self.loop_mode.as_str().to_owned();
+            snapshot.shuffle = self.shuffle;
+            snapshot.rate = self
+                .mpv
+                .get_double("speed")
+                .filter(|r| r.is_finite() && *r > 0.0)
+                .unwrap_or(1.0);
+            snapshot.volume = (f64::from(app.get_volume()) / 100.0).clamp(0.0, 1.0);
+            snapshot.can_next = !self.playlist.is_empty();
+            snapshot.can_prev = !self.playlist.is_empty();
         }
     }
 
@@ -885,6 +960,11 @@ impl Core {
         self.close_dialog();
         self.eof_handled = false;
         self.source = source.to_owned();
+        // Fresh MPRIS track identity per loaded source: clients notice the
+        // track change, and SetPosition can reject stale track ids.
+        self.track_seq = self.track_seq.saturating_add(1);
+        self.current_track_id =
+            format!("/org/mpris/MediaPlayer2/Track/{}", self.track_seq);
         self.subtitles_on = false;
         self.subtitle_tracks.clear();
         self.subtitle_status.clear();
@@ -1035,6 +1115,7 @@ impl Core {
         self.mpv.set_property("pause", "yes");
         self.mpv.stop();
         self.source.clear();
+        self.current_track_id = mpris::NO_TRACK_ID.to_owned();
         self.subtitles_on = false;
         self.subtitle_tracks.clear();
         self.subtitle_status.clear();
@@ -1064,8 +1145,17 @@ impl Core {
     }
 
     fn set_volume(&mut self, volume: f32) {
-        self.mpv
-            .set_property("volume", &format!("{:.0}", volume.clamp(0.0, 100.0)));
+        let volume = volume.clamp(0.0, 100.0);
+        self.mpv.set_property("volume", &format!("{volume:.0}"));
+        // Single write point: UI slider/keys and MPRIS all funnel through
+        // here, and the MPRIS snapshot reads this value back.
+        self.ui.global::<App>().set_volume(volume);
+    }
+
+    /// Playback rate (MPRIS `Rate`), clamped to the advertised bounds.
+    fn set_rate(&mut self, rate: f64) {
+        let rate = rate.clamp(mpris::MIN_RATE, mpris::MAX_RATE);
+        self.mpv.set_property("speed", &format!("{rate:.3}"));
     }
 
     fn seek(&mut self, position: f64) {
@@ -1082,7 +1172,11 @@ impl Core {
             return;
         }
         self.save_resume();
-        self.current = (self.current + 1) % self.playlist.len();
+        if self.shuffle && self.playlist.len() > 1 {
+            self.current = random_index(self.playlist.len(), self.current);
+        } else {
+            self.current = (self.current + 1) % self.playlist.len();
+        }
         self.play_index(self.current);
     }
 
@@ -1122,7 +1216,9 @@ impl Core {
         match self.loop_mode {
             LoopMode::Playlist => self.next(),
             LoopMode::None => {
-                if last {
+                // With shuffle on there is no "last" track — next() picks
+                // another one at random (endless shuffle, like Spotify).
+                if last && !self.shuffle {
                     self.stop();
                 } else {
                     self.next();
@@ -1229,7 +1325,9 @@ impl Core {
             .unwrap_or(0);
         self.chosen_format = youtube::format_for(&self.quality).to_owned();
         self.sync_playlist();
-        self.begin_play(&target, PlayKind::Local, 0.0);
+        // Fresh opens go through request_play so a previously saved
+        // position offers the resume dialog instead of starting over.
+        self.request_play(&target, PlayKind::Local, 0.0);
     }
 
     // ------------------------------------------------------------------
@@ -1416,7 +1514,7 @@ impl Core {
         self.set_dialog(
             "hwdec",
             "Hardware Decoding",
-            "Select the decoding backend for this session.",
+            "Select the decoding backend. This choice is saved and won't be asked again.",
         );
     }
 
@@ -1442,6 +1540,11 @@ impl Core {
 
     fn confirm_hwdec(&mut self, value: &str) {
         self.mpv.set_property("hwdec", value);
+        // Persist the choice (same settings file as the Hardware menu), so
+        // this dialog is only ever asked the very first time.
+        if let Err(error) = self.settings.save_hwdec(value) {
+            self.toast(format!("Could not save the decoding backend: {error}"));
+        }
         self.ui.global::<App>().set_hwdec(value.into());
         self.sync_hw_menu();
         self.close_dialog();
@@ -1510,6 +1613,7 @@ impl Core {
                 self.ui.global::<App>().set_info_text(text.as_str().into());
                 self.set_dialog("info", "System Information", "");
             }
+            "hwdec" => self.show_hw_dialog(),
             "subtitle" => {
                 self.sync_subtitle_menu();
                 self.set_dialog(
@@ -2023,6 +2127,58 @@ fn device_to_hwdec(device: &str) -> &'static str {
     }
 }
 
+/// Random playlist index != `exclude` (shuffle `next`). Tiny xorshift64*
+/// seeded once from pid+time — no rand dependency needed for playback order.
+fn random_index(len: usize, exclude: usize) -> usize {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static STATE: AtomicU64 = AtomicU64::new(0);
+    let mut x = STATE.load(Ordering::Relaxed);
+    if x == 0 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9E37_79B9_7F4A_7C15);
+        x = nanos ^ ((std::process::id() as u64) << 32) ^ 0x9E37_79B9_7F4A_7C15;
+    }
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    STATE.store(x, Ordering::Relaxed);
+    let mut idx = (x.wrapping_mul(0x2545_F491_4F6C_DD1D) % len as u64) as usize;
+    if idx == exclude {
+        idx = (idx + 1) % len;
+    }
+    idx
+}
+
+/// Percent-decode a `file://` path (`%20` → space, …). Invalid sequences
+/// pass through verbatim; the result is lossy UTF-8.
+fn percent_decode_path(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| -> Option<u8> {
+                match b {
+                    b'0'..=b'9' => Some(b - b'0'),
+                    b'a'..=b'f' => Some(b - b'a' + 10),
+                    b'A'..=b'F' => Some(b - b'A' + 10),
+                    _ => None,
+                }
+            };
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Register every Slint callback. Callbacks use `Weak` references so the UI and
 /// controller can be dropped normally when the window closes.
 pub fn install(core: &Rc<RefCell<Core>>) {
@@ -2167,7 +2323,19 @@ pub fn install(core: &Rc<RefCell<Core>>) {
         let weak = Rc::downgrade(core);
         ui.global::<Logic>().on_close_dialog(move || {
             if let Some(core) = weak.upgrade() {
-                core.borrow().close_dialog();
+                let mut core = core.borrow_mut();
+                // Dismissing these two dialogs with ✕ still counts as answering:
+                // hwdec accepts (and saves) the checked backend and starts the
+                // parked playback; resume means "start over". Everything else
+                // just closes.
+                match core.ui.global::<App>().get_dialog().as_str() {
+                    "hwdec" => {
+                        let value = core.ui.global::<App>().get_hwdec().to_string();
+                        core.confirm_hwdec(&value);
+                    }
+                    "resume" => core.confirm_resume(false),
+                    _ => core.close_dialog(),
+                }
             }
         });
     }
